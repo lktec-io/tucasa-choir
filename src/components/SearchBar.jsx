@@ -10,6 +10,8 @@ export default function SearchBar({ value, onChange, placeholder = 'Search hymns
         className="form-input with-icon search-bar-input"
         placeholder={placeholder}
         aria-label={placeholder}
+        enterKeyHint="search"
+        autoComplete="off"
         value={value}
         onChange={e => onChange(e.target.value)}
       />

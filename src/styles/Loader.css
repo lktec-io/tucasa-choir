@@ -8,16 +8,18 @@
 }
 
 .loader-spinner {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: 3px solid var(--color-border);
-  border-top-color: var(--color-gold);
+  border-top-color: var(--brand-gold);
+  border-right-color: var(--brand-royal);
   border-radius: var(--radius-round);
   animation: spin 800ms linear infinite;
 }
 
 .loader-text {
   font-size: var(--text-base);
+  font-weight: var(--weight-medium);
   color: var(--color-text-muted);
 }
 
@@ -37,14 +39,25 @@
   gap: var(--space-2);
   padding: var(--space-12) var(--space-5);
   text-align: center;
-  background: var(--color-surface);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 22px, var(--color-border) 22px 23px) center 38% / 70% 115px no-repeat,
+    var(--color-surface);
   border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-lg);
 }
 
 .empty-state-icon {
-  font-size: 2rem;
-  color: var(--color-text-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-2);
+  font-size: 1.6rem;
+  color: var(--ink-gold);
+  background: var(--ink-gradient);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .empty-state-title {
@@ -56,4 +69,16 @@
   font-size: var(--text-base);
   color: var(--color-text-muted);
   margin-bottom: var(--space-2);
+}
+
+/* Skeleton shimmer */
+.hymn-card-skeleton .skeleton {
+  background: linear-gradient(90deg, var(--color-surface-sunken) 0%, var(--color-surface-hover) 50%, var(--color-surface-sunken) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -100% 0; }
 }

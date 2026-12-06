@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { FiInstagram, FiYoutube } from 'react-icons/fi';
 import { BsWhatsapp } from 'react-icons/bs';
+import MusicStaff from './music/MusicStaff';
 import '../styles/Footer.css';
 
 export default function Footer() {
   return (
     <footer className="footer">
+      <MusicStaff className="footer-staff" tone="light" notes={3} />
       <div className="footer-inner">
         <div className="footer-grid">
           <div className="footer-brand">

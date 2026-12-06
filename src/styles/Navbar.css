@@ -5,10 +5,22 @@
   right: 0;
   z-index: var(--z-sticky);
   background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base), background-color var(--transition-base);
+}
+
+.navbar.scrolled {
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  border-bottom-color: var(--color-border);
+  box-shadow: 0 6px 20px -14px rgba(24, 33, 58, 0.35);
 }
 
 .navbar-inner {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -32,6 +44,12 @@
   object-fit: cover;
   border-radius: var(--radius-md);
   flex-shrink: 0;
+  box-shadow: 0 0 0 1px var(--color-border), 0 4px 10px -4px rgba(201, 150, 46, 0.5);
+  transition: transform var(--transition-base);
+}
+
+.navbar-logo:hover .navbar-logo-img {
+  transform: rotate(-4deg) scale(1.04);
 }
 
 .navbar-logo-text {
@@ -50,7 +68,8 @@
 
 .navbar-logo-subtitle {
   font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  color: var(--color-gold);
   white-space: nowrap;
 }
 
@@ -61,9 +80,10 @@
 }
 
 .navbar-link {
+  position: relative;
   display: flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 var(--space-3);
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
@@ -79,7 +99,16 @@
 
 .navbar-link.active {
   color: var(--color-text);
-  box-shadow: inset 0 -2px 0 var(--brand-gold);
+}
+
+.navbar-link-indicator {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand-gold);
 }
 
 .navbar-actions {
@@ -89,41 +118,94 @@
   flex-shrink: 0;
 }
 
+.navbar-cta {
+  min-height: 40px;
+}
+
 .navbar-menu-btn {
   display: none;
 }
 
+/* Mobile menu: a panel dropping from the header over a dimmed page */
+/* absolute, not fixed: the header's backdrop-filter is the containing block */
+.mobile-menu-backdrop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 100dvh;
+  z-index: 0;
+  background: var(--color-overlay);
+}
+
 .mobile-menu {
-  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--space-2) var(--gutter) var(--space-3);
+  max-height: calc(100dvh - var(--navbar-height));
+  overflow-y: auto;
+  padding: var(--space-3) var(--gutter) calc(var(--space-5) + env(safe-area-inset-bottom));
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  box-shadow: var(--shadow-md);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-lg);
 }
 
-.mobile-menu .navbar-link {
-  min-height: 46px;
-  font-size: var(--text-md);
+.mobile-menu-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+  transition: background-color var(--transition-fast);
 }
 
-.mobile-menu .navbar-link.active {
+.mobile-menu-link:hover,
+.mobile-menu-link:active {
+  background: var(--color-surface-hover);
+}
+
+.mobile-menu-link.active {
   background: var(--color-surface-hover);
   box-shadow: inset 3px 0 0 var(--brand-gold);
 }
 
+.mobile-menu-index {
+  font-size: var(--text-xs);
+  color: var(--color-gold);
+}
+
+.mobile-menu-footer {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 1000px) {
+  .navbar-cta {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
-  .navbar-links {
+  .navbar-links,
+  .navbar-theme-btn {
     display: none;
   }
 
   .navbar-menu-btn {
     display: inline-flex;
-  }
-
-  .mobile-menu.open {
-    display: flex;
   }
 }
 
@@ -134,6 +216,11 @@
 
   .navbar-logo {
     gap: var(--space-2);
+  }
+
+  .navbar-logo-img {
+    width: 36px;
+    height: 36px;
   }
 
   .navbar-logo-title {

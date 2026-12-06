@@ -4,6 +4,8 @@ import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { FiSearch, FiCalendar, FiBarChart2, FiCheckCircle, FiX, FiClock, FiFileText, FiAlertCircle } from 'react-icons/fi';
 import { voiceKey } from '../utils/voice';
+import MusicStaff from '../components/music/MusicStaff';
+import { PageTransition } from '../components/motion';
 import '../styles/Attendance.css';
 
 function statusLabel(s) {
@@ -72,14 +74,18 @@ export default function AttendancePortal() {
   } : null;
 
   return (
-    <div className="att-portal-page">
-      <div className="att-portal-header">
-        <h1 className="att-portal-title">My Attendance</h1>
-        <p className="att-portal-subtitle">Search by your name or membership ID to view your attendance history.</p>
+    <PageTransition className="att-portal-page">
+      <div className="att-portal-hero">
+        <MusicStaff className="att-portal-staff" tone="light" notes={4} />
+        <div className="att-portal-header">
+          <p className="att-portal-eyebrow">TUCASA TIA Mbeya Choir</p>
+          <h1 className="att-portal-title">My Attendance</h1>
+          <p className="att-portal-subtitle">Search by your name or membership ID to view your attendance history.</p>
+        </div>
       </div>
 
       <div className="att-portal-card">
-                <form className="form-stack" onSubmit={handleSearch}>
+        <form className="form-stack" onSubmit={handleSearch}>
           <div className="form-group">
             <label className="form-label" htmlFor="portal-search">Full Name or Membership ID</label>
             <div className="form-input-wrap">
@@ -202,6 +208,6 @@ export default function AttendancePortal() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </PageTransition>
   );
 }

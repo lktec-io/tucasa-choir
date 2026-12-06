@@ -1,15 +1,22 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { doc, getDoc, collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
-import { FiArrowLeft, FiMusic, FiCalendar, FiHeadphones, FiDownload, FiEye, FiImage, FiX, FiMaximize2 } from 'react-icons/fi';
+import { FiArrowLeft, FiCalendar, FiHeadphones, FiDownload, FiEye, FiImage, FiX, FiMaximize2, FiInfo } from 'react-icons/fi';
 import { BsFilePdf } from 'react-icons/bs';
 import { db } from '../firebase/config';
 import AudioTrackCard from '../components/AudioTrackCard';
 import ChoirPlayer from '../components/ChoirPlayer';
 import { Loader } from '../components/Loader';
 import EmptyState from '../components/EmptyState';
+import MusicStaff from '../components/music/MusicStaff';
+import Equalizer from '../components/music/Equalizer';
+import { PageTransition, Reveal } from '../components/motion';
+import { voiceKey, voiceLetter, voiceName } from '../utils/voice';
 import '../styles/HymnDetails.css';
+
+const EASE = [0.16, 1, 0.3, 1];
+const VOICE_ORDER = ['soprano', 'alto', 'tenor', 'bass', 'default'];
 
 async function triggerDownload(url, filename) {
   try {
@@ -39,16 +46,25 @@ export default function HymnDetails() {
   const [loading, setLoading] = useState(true);
   const [tracksLoading, setTracksLoading] = useState(true);
   const [showPreview, setShowPreview] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   // Cross-component sync: incrementing stops the target group
   const [cardStopSignal,  setCardStopSignal]  = useState(0);
   const [choirStopSignal, setChoirStopSignal] = useState(0);
+  // What is currently sounding, for the header: { id, label } or null
+  const [nowPlaying, setNowPlaying] = useState(null);
 
   const closePreview = useCallback(() => setShowPreview(false), []);
 
   useEffect(() => {
+    if (!showPreview) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') closePreview(); };
-    if (showPreview) document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
   }, [showPreview, closePreview]);
 
   useEffect(() => {
@@ -78,209 +94,281 @@ export default function HymnDetails() {
     return unsub;
   }, [id]);
 
-  if (loading) return <div className="hymn-details-page"><div className="container"><Loader /></div></div>;
+  const reportPlaying = useCallback((sourceId, label) => (isPlaying) => {
+    setNowPlaying(cur => {
+      if (isPlaying) return { id: sourceId, label };
+      return cur?.id === sourceId ? null : cur;
+    });
+  }, []);
+
+  // Voice parts that actually have a track, in SATB order
+  const voices = useMemo(() => {
+    const keys = [...new Set(tracks.map(t => voiceKey(t.title)))];
+    return keys
+      .sort((a, b) => VOICE_ORDER.indexOf(a) - VOICE_ORDER.indexOf(b))
+      .map(key => {
+        const sample = tracks.find(t => voiceKey(t.title) === key);
+        return { key, letter: voiceLetter(sample.title), name: key === 'default' ? 'Other' : voiceName(sample.title) };
+      });
+  }, [tracks]);
+
+  // Back to the library; if the hymn was opened directly, go to the library section
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/#hymns');
+  };
+
+  const download = async () => {
+    setDownloading(true);
+    await triggerDownload(hymn.pdfUrl, hymn.pdfOriginalName || `${hymn.title} Sheet Music`);
+    setDownloading(false);
+  };
+
+  if (loading) return <div className="hymn-details-page"><div className="container"><Loader text="Opening hymn…" /></div></div>;
   if (!hymn) return null;
 
-  return (
-    <motion.div
-      className="hymn-details-page"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2 }}
-    >
-      <div className="container">
-        <button type="button" className="btn btn-tertiary btn-sm hymn-details-back" onClick={() => navigate(-1)}>
-          <FiArrowLeft /> Back to Library
-        </button>
+  const isImage = ['jpg', 'jpeg', 'png'].includes((hymn.pdfFormat || '').toLowerCase());
 
-        {/* Hymn Header */}
-        <div className="hymn-details-hero">
-          <div className="hymn-details-header">
-            <div className="hymn-details-icon">
-              <FiMusic />
+  return (
+    <PageTransition className="hymn-details-page">
+      {/* ── Workspace header ─────────────────────────────────────────── */}
+      <header className="hd-hero">
+        <div className="light-rays hd-rays" aria-hidden="true" />
+        <MusicStaff className="hd-staff" tone="light" notes={5} />
+
+        <div className="container hd-hero-inner">
+          <button type="button" className="btn btn-ghost-light btn-sm hd-back" onClick={goBack}>
+            <FiArrowLeft /> Back to Library
+          </button>
+
+          <motion.div
+            className="hd-hero-text"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: EASE, delay: 0.05 }}
+          >
+            <div className="hd-eyebrow-row">
+              <p className="hd-eyebrow">TUCASA TIA Choir Library</p>
+              <AnimatePresence>
+                {nowPlaying && (
+                  <motion.p
+                    className="hd-now-playing"
+                    role="status"
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <Equalizer active />
+                    <span>Now playing: <strong>{nowPlaying.label}</strong></span>
+                  </motion.p>
+                )}
+              </AnimatePresence>
             </div>
-            <div className="hymn-details-info">
-              <p className="hymn-details-eyebrow">TUCASA TIA Choir Library</p>
-              <h1 className="hymn-details-title">{hymn.title}</h1>
-              {hymn.description && (
-                <p className="hymn-details-desc">{hymn.description}</p>
+
+            <h1 className="hd-title">{hymn.title}</h1>
+            {hymn.description && <p className="hd-desc">{hymn.description}</p>}
+
+            <ul className="hd-meta">
+              {hymn.createdAt && (
+                <li><FiCalendar aria-hidden="true" /> <span className="num">{formatDate(hymn.createdAt)}</span></li>
               )}
-              <div className="hymn-details-meta">
-                {hymn.createdAt && (
-                  <span className="hymn-details-meta-item">
-                    <FiCalendar /> <span className="num">{formatDate(hymn.createdAt)}</span>
-                  </span>
-                )}
-                <span className="hymn-details-meta-item">
-                  <FiHeadphones /> <span><span className="num">{tracks.length}</span> voice track{tracks.length !== 1 ? 's' : ''}</span>
-                </span>
-                {hymn.pdfUrl && (
-                  <span className="hymn-details-meta-item">
-                    <BsFilePdf /> Sheet music available
-                  </span>
-                )}
-              </div>
+              <li>
+                <FiHeadphones aria-hidden="true" />
+                {tracksLoading
+                  ? <span>Loading tracks…</span>
+                  : <span><span className="num">{tracks.length}</span> voice track{tracks.length !== 1 ? 's' : ''}</span>}
+              </li>
+              {hymn.pdfUrl && (
+                <li>{isImage ? <FiImage aria-hidden="true" /> : <BsFilePdf aria-hidden="true" />} Sheet music available</li>
+              )}
+            </ul>
+
+            {voices.length > 0 && (
+              <ul className="hd-voices" aria-label="Voice parts available">
+                {voices.map((v, i) => (
+                  <motion.li
+                    key={v.key}
+                    className={`hd-voice ${v.key}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: EASE, delay: 0.2 + i * 0.06 }}
+                  >
+                    <span className={`voice-tile voice-fill ${v.key}`} aria-hidden="true">{v.letter}</span>
+                    {v.name}
+                  </motion.li>
+                ))}
+              </ul>
+            )}
+          </motion.div>
+        </div>
+      </header>
+
+      {/* ── Workspace body ───────────────────────────────────────────── */}
+      <div className="container hd-body">
+        <div className="hd-main">
+          <section aria-labelledby="practice-heading">
+            <div className="hd-section-head">
+              <h2 id="practice-heading" className="section-label with-rule">Practice</h2>
             </div>
-          </div>
+
+            {tracksLoading ? (
+              <Loader text="Loading tracks..." />
+            ) : tracks.length === 0 ? (
+              <EmptyState
+                icon="music"
+                title="No tracks uploaded"
+                text="No voice part tracks have been uploaded for this hymn yet."
+              />
+            ) : (
+              <>
+                {/* Choir Mix player — shown whenever there is at least one track */}
+                <ChoirPlayer
+                  key={tracks.map(t => t.id).join(',')}
+                  tracks={tracks}
+                  stopSignal={choirStopSignal}
+                  stopOthers={() => setCardStopSignal(s => s + 1)}
+                  onPlayingChange={reportPlaying('choir', 'Choir Mix')}
+                />
+
+                <h2 className="section-label with-rule hd-tracks-label">Individual Voice Parts</h2>
+                <div className="tracks-grid">
+                  {tracks.map((track, i) => (
+                    <AudioTrackCard
+                      key={track.id}
+                      track={track}
+                      index={i}
+                      stopSignal={cardStopSignal}
+                      onPlay={() => setChoirStopSignal(s => s + 1)}
+                      onPlayingChange={reportPlaying(track.id, track.title)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
         </div>
 
-        {/* Sheet Music Section */}
-        <section className="pdf-section">
-          <h2 className="section-label">Sheet Music</h2>
-          <div className="pdf-card">
-            <div className="pdf-icon-wrap">
-              {['jpg', 'jpeg', 'png'].includes((hymn.pdfFormat || '').toLowerCase())
-                ? <FiImage />
-                : <BsFilePdf />}
-            </div>
-            <div className="pdf-info">
-              <p className="pdf-title">{hymn.title} — Sheet Music</p>
-              <p className="pdf-subtitle">
-                {hymn.pdfUrl
-                  ? `${hymn.pdfOriginalName || 'Sheet music'} available`
-                  : 'No sheet music uploaded yet'}
-              </p>
-            </div>
-            {hymn.pdfUrl ? (
-              <div className="pdf-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setShowPreview(true)}
-                >
-                  <FiEye /> Preview
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => triggerDownload(
-                    hymn.pdfUrl,
-                    hymn.pdfOriginalName || `${hymn.title} Sheet Music`
-                  )}
-                >
-                  <FiDownload /> Download
-                </button>
-              </div>
-            ) : (
-              <p className="pdf-no-file">Not yet available</p>
-            )}
-          </div>
-        </section>
-
-        {/* Sheet Music Preview Modal */}
-        <AnimatePresence>
-          {showPreview && hymn.pdfUrl && (
-            <motion.div
-              className="sheet-preview-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={(e) => e.target === e.currentTarget && closePreview()}
-            >
-              <motion.div
-                className="sheet-preview-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-label={`${hymn.title} sheet music preview`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 12 }}
-                transition={{ duration: 0.2 }}
-              >
-                <div className="sheet-preview-header">
-                  <div className="sheet-preview-header-left">
-                    {['jpg', 'jpeg', 'png'].includes((hymn.pdfFormat || '').toLowerCase())
-                      ? <FiImage className="sheet-preview-type-icon" />
-                      : <BsFilePdf className="sheet-preview-type-icon" />}
-                    <span className="sheet-preview-title">{hymn.title} — Sheet Music</span>
-                  </div>
-                  <div className="sheet-preview-header-actions">
-                    <a
-                      href={hymn.pdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-secondary btn-icon btn-sm"
-                      title="Open in new tab"
-                      aria-label="Open in new tab"
-                    >
-                      <FiMaximize2 />
-                    </a>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-icon btn-sm"
-                      onClick={closePreview}
-                      title="Close"
-                      aria-label="Close preview"
-                      autoFocus
-                    >
-                      <FiX />
-                    </button>
-                  </div>
+        <aside className="hd-aside">
+          <Reveal as="section" className="pdf-section" aria-labelledby="sheet-heading">
+            <h2 id="sheet-heading" className="section-label with-rule">Sheet Music</h2>
+            <div className={`pdf-card${hymn.pdfUrl ? '' : ' empty'}`}>
+              <div className="pdf-card-top">
+                <div className="pdf-icon-wrap" aria-hidden="true">
+                  {isImage ? <FiImage /> : <BsFilePdf />}
                 </div>
-                <div className="sheet-preview-body">
-                  {['jpg', 'jpeg', 'png'].includes((hymn.pdfFormat || '').toLowerCase()) ? (
-                    <img
-                      src={hymn.pdfUrl}
-                      alt={`${hymn.title} Sheet Music`}
-                      className="sheet-preview-img"
-                    />
-                  ) : (
-                    <iframe
-                      src={hymn.pdfUrl}
-                      className="sheet-preview-iframe"
-                      title={`${hymn.title} Sheet Music`}
-                    />
-                  )}
+                <div className="pdf-info">
+                  <p className="pdf-title">{hymn.title} — Sheet Music</p>
+                  <p className="pdf-subtitle">
+                    {hymn.pdfUrl
+                      ? `${hymn.pdfOriginalName || 'Sheet music'} available`
+                      : 'No sheet music uploaded yet'}
+                  </p>
                 </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Voice Tracks */}
-        <section>
-          <h2 className="section-label">Voice Part Tracks</h2>
-
-          {tracksLoading ? (
-            <Loader text="Loading tracks..." />
-          ) : tracks.length === 0 ? (
-            <EmptyState
-              icon="music"
-              title="No tracks uploaded"
-              text="No voice part tracks have been uploaded for this hymn yet."
-            />
-          ) : (
-            <>
-              {/* Choir Mix player — shown whenever there is at least one track */}
-              <ChoirPlayer
-                key={tracks.map(t => t.id).join(',')}
-                tracks={tracks}
-                stopSignal={choirStopSignal}
-                stopOthers={() => setCardStopSignal(s => s + 1)}
-              />
-
-              {/* Individual track cards */}
-              <div className="tracks-grid">
-                {tracks.map((track, i) => (
-                  <AudioTrackCard
-                    key={track.id}
-                    track={track}
-                    index={i}
-                    stopSignal={cardStopSignal}
-                    onPlay={() => setChoirStopSignal(s => s + 1)}
-                  />
-                ))}
               </div>
-            </>
-          )}
-        </section>
+              {hymn.pdfUrl ? (
+                <div className="pdf-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setShowPreview(true)}
+                  >
+                    <FiEye /> Preview
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={download}
+                    disabled={downloading}
+                  >
+                    {downloading ? <><span className="spinner" /> Downloading…</> : <><FiDownload /> Download</>}
+                  </button>
+                </div>
+              ) : (
+                <p className="pdf-no-file">Not yet available</p>
+              )}
+            </div>
+          </Reveal>
 
-        {/* Note */}
-        <p className="note-text hymn-details-note">
-          <strong>Note:</strong> These audio tracks are provided for learning purposes. Users are encouraged to download them for offline practice. If you find any issues with the audio quality, please contact our support team.
-        </p>
+          <Reveal className="hd-note" delay={0.08}>
+            <FiInfo aria-hidden="true" />
+            <p>
+              <strong>Note:</strong> These audio tracks are provided for learning purposes. Users are encouraged to download them for offline practice. If you find any issues with the audio quality, please contact our support team.
+            </p>
+          </Reveal>
+        </aside>
       </div>
-    </motion.div>
+
+      {/* ── Sheet music preview modal ────────────────────────────────── */}
+      <AnimatePresence>
+        {showPreview && hymn.pdfUrl && (
+          <motion.div
+            className="sheet-preview-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.target === e.currentTarget && closePreview()}
+          >
+            <motion.div
+              className="sheet-preview-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${hymn.title} sheet music preview`}
+              initial={{ opacity: 0, y: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.98 }}
+              transition={{ duration: 0.24, ease: EASE }}
+            >
+              <div className="sheet-preview-header">
+                <div className="sheet-preview-header-left">
+                  {isImage
+                    ? <FiImage className="sheet-preview-type-icon" />
+                    : <BsFilePdf className="sheet-preview-type-icon" />}
+                  <span className="sheet-preview-title">{hymn.title} — Sheet Music</span>
+                </div>
+                <div className="sheet-preview-header-actions">
+                  <a
+                    href={hymn.pdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    title="Open in new tab"
+                    aria-label="Open in new tab"
+                  >
+                    <FiMaximize2 />
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={closePreview}
+                    title="Close"
+                    aria-label="Close preview"
+                    autoFocus
+                  >
+                    <FiX />
+                  </button>
+                </div>
+              </div>
+              <div className="sheet-preview-body">
+                {isImage ? (
+                  <img
+                    src={hymn.pdfUrl}
+                    alt={`${hymn.title} Sheet Music`}
+                    className="sheet-preview-img"
+                  />
+                ) : (
+                  <iframe
+                    src={hymn.pdfUrl}
+                    className="sheet-preview-iframe"
+                    title={`${hymn.title} Sheet Music`}
+                  />
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </PageTransition>
   );
 }

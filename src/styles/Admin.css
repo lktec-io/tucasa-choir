@@ -317,3 +317,101 @@
     flex: 1;
   }
 }
+
+/* ── Refinements ──────────────────────────────────────────────────── */
+.admin-auth-page {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ink-gradient);
+}
+
+/* Light rays and staff lines behind the sign-in card */
+.admin-auth-page::before {
+  content: '';
+  position: absolute;
+  inset: -30% -20% auto auto;
+  width: 110%;
+  aspect-ratio: 1;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 200deg at 70% 30%, rgba(232, 196, 114, 0.06) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(closest-side at 70% 30%, #000, transparent 75%);
+  mask-image: radial-gradient(closest-side at 70% 30%, #000, transparent 75%);
+}
+
+.admin-auth-page::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12%;
+  height: 80px;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(232, 196, 114, 0.16) 0 1px, transparent 1px 16px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+}
+
+.admin-auth-card {
+  position: relative;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.admin-auth-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-navy), var(--brand-royal), var(--brand-gold));
+}
+
+.admin-auth-logo-img {
+  box-shadow: 0 0 0 1px var(--color-border), 0 6px 14px -6px rgba(201, 150, 46, 0.6);
+}
+
+.admin-hymn-item,
+.admin-track-item {
+  background: var(--color-surface);
+}
+
+.admin-hymn-item.clickable:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-hymn-item-icon {
+  color: var(--ink-gold);
+  background: var(--ink-gradient);
+}
+
+.admin-hymn-item.clickable:hover .admin-hymn-item-arrow {
+  color: var(--color-gold);
+  transform: translateX(2px);
+}
+
+.admin-hymn-item-arrow {
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+
+.file-drop-zone:not(.has-file) {
+  background: var(--color-surface-sunken);
+}
+
+.file-drop-empty-icon {
+  color: var(--color-gold);
+  transition: transform var(--transition-base);
+}
+
+.file-drop-zone:not(.has-file):hover .file-drop-empty-icon,
+.file-drop-zone.dragging .file-drop-empty-icon {
+  transform: translateY(-3px);
+}
+
+.progress-bar-fill {
+  background: linear-gradient(90deg, var(--brand-royal), var(--brand-gold));
+}

@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FiPlay, FiPause, FiDownload, FiAlertCircle } from 'react-icons/fi';
 import { voiceKey, voiceLetter } from '../utils/voice';
+import Equalizer from './music/Equalizer';
+import Waveform from './music/Waveform';
 import '../styles/AudioTrackCard.css';
 
 function formatTime(seconds) {
@@ -11,12 +13,16 @@ function formatTime(seconds) {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPlay }) {
+export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPlay, onPlayingChange }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const onPlayingChangeRef = useRef(onPlayingChange);
+
+  useEffect(() => { onPlayingChangeRef.current = onPlayingChange; });
 
   const voiceClass = voiceKey(track.title);
   const voiceLabel = voiceLetter(track.title);
@@ -35,12 +41,17 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
       setPlaying(false);
       setFailed(true);
     };
+    const onWaiting = () => setBuffering(true);
+    const onPlaying = () => setBuffering(false);
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('durationchange', onDurationChange);
     audio.addEventListener('loadedmetadata', onDurationChange);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('pause', onPlaying);
 
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
@@ -48,8 +59,16 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
       audio.removeEventListener('loadedmetadata', onDurationChange);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('pause', onPlaying);
     };
   }, []);
+
+  // Report playing state to the page header
+  useEffect(() => {
+    onPlayingChangeRef.current?.(playing);
+  }, [playing]);
 
   // Stop this card when choir player starts
   const isFirstSignal = useRef(true);
@@ -86,14 +105,21 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
   };
 
   const safeDuration = Number.isFinite(duration) ? duration : 0;
-  const progress = safeDuration ? (currentTime / safeDuration) * 100 : 0;
+  const progress = safeDuration ? currentTime / safeDuration : 0;
+  const ready = safeDuration > 0;
+
+  const statusText = failed ? 'Unavailable'
+    : buffering && playing ? 'Buffering…'
+    : playing ? 'Playing'
+    : ready ? formatTime(safeDuration)
+    : 'Loading…';
 
   return (
     <motion.div
-      className={`audio-track-card${playing ? ' playing' : ''}`}
-      initial={{ opacity: 0, y: 8 }}
+      className={`audio-track-card ${voiceClass}${playing ? ' playing' : ''}${failed ? ' failed' : ''}`}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, delay: index * 0.03 }}
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1], delay: Math.min(index, 8) * 0.04 }}
     >
       <audio ref={audioRef} src={track.audioUrl} preload="metadata" />
 
@@ -101,8 +127,11 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
         <div className="audio-track-voice-badge">
           <div className={`voice-tile voice-fill ${voiceClass}`} aria-hidden="true">{voiceLabel}</div>
           <div className="audio-track-text">
-            <div className="audio-track-title">{track.title}</div>
-            <div className="audio-track-duration num">{playing ? 'Playing' : formatTime(duration)}</div>
+            <h3 className="audio-track-title">{track.title}</h3>
+            <div className="audio-track-duration">
+              {playing && <Equalizer active={!buffering} className="audio-track-eq" />}
+              <span className="num">{statusText}</span>
+            </div>
           </div>
         </div>
 
@@ -119,34 +148,35 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
       </div>
 
       {failed ? (
-        <p className="field-error"><FiAlertCircle /> This track could not be loaded.</p>
+        <p className="field-error" role="alert"><FiAlertCircle /> This track could not be loaded.</p>
       ) : (
         <div className="audio-player-controls">
           <button
             type="button"
-            className="btn btn-primary btn-icon"
+            className={`audio-play-btn${buffering && playing ? ' is-buffering' : ''}`}
             onClick={togglePlay}
             aria-label={`${playing ? 'Pause' : 'Play'} ${track.title}`}
           >
-            {playing ? <FiPause /> : <FiPlay />}
+            {playing ? <FiPause /> : <FiPlay className="play-icon-offset" />}
           </button>
           <div className="audio-progress-wrap">
-            <input
-              type="range"
-              className="range-slider"
-              min={0}
-              max={safeDuration}
-              step={0.1}
-              value={currentTime}
-              onChange={seek}
-              disabled={!safeDuration}
-              aria-label={`Seek ${track.title}`}
-              aria-valuetext={`${formatTime(currentTime)} of ${formatTime(safeDuration)}`}
-              style={{ '--range-pct': `${progress}%` }}
-            />
+            <Waveform seed={track.id} bars={40} progress={progress} active={playing && !buffering} className="audio-track-wave">
+              <input
+                type="range"
+                className="range-slider"
+                min={0}
+                max={safeDuration}
+                step={0.1}
+                value={currentTime}
+                onChange={seek}
+                disabled={!safeDuration}
+                aria-label={`Seek ${track.title}`}
+                aria-valuetext={`${formatTime(currentTime)} of ${formatTime(safeDuration)}`}
+              />
+            </Waveform>
             <div className="audio-time-labels num">
               <span>{formatTime(currentTime)}</span>
-              <span>{formatTime(duration)}</span>
+              <span>{ready ? formatTime(duration) : '--:--'}</span>
             </div>
           </div>
         </div>

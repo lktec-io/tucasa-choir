@@ -5,6 +5,8 @@ import {
   FiVolumeX, FiUsers, FiCheck, FiAlertCircle
 } from 'react-icons/fi';
 import { voiceKey, voiceLetter, voiceName } from '../utils/voice';
+import Equalizer from './music/Equalizer';
+import Waveform from './music/Waveform';
 import '../styles/ChoirPlayer.css';
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
@@ -16,7 +18,7 @@ function formatTime(s) {
 }
 
 /* ── component ───────────────────────────────────────────────────────── */
-export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
+export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers, onPlayingChange }) {
   // ── voice enable/disable ──────────────────────────────────────────
   const [enabled, setEnabled] = useState(() => new Set(tracks.map(t => t.id)));
 
@@ -26,12 +28,16 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.85);
   const [playFailed, setPlayFailed] = useState(false);
+  const [buffering, setBuffering] = useState(false);
 
   // ── internal refs ─────────────────────────────────────────────────
   const audiosRef  = useRef({}); // { [trackId]: HTMLAudioElement }
   const timerRef   = useRef(null);
   const primaryRef = useRef(null); // reference audio for time/duration tracking
   const mountedRef = useRef(true);
+  const onPlayingChangeRef = useRef(onPlayingChange);
+
+  useEffect(() => { onPlayingChangeRef.current = onPlayingChange; });
 
   // ── build Audio objects once on mount ─────────────────────────────
   useEffect(() => {
@@ -47,6 +53,13 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
           // pick the track with the longest duration as the reference
           setDuration(prev => Math.max(prev, audio.duration || 0));
         }
+      });
+      // buffering feedback follows the reference track only
+      audio.addEventListener('waiting', () => {
+        if (mountedRef.current && primaryRef.current === audio) setBuffering(true);
+      });
+      audio.addEventListener('playing', () => {
+        if (mountedRef.current && primaryRef.current === audio) setBuffering(false);
       });
     });
 
@@ -69,13 +82,10 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
     Object.values(audiosRef.current).forEach(a => { a.volume = volume; });
   }, [volume]);
 
-  // ── stop choir when an individual card starts playing ─────────────
-  const isFirstStopSignal = useRef(true);
+  // ── report playing state to the page header ──────────────────────
   useEffect(() => {
-    if (isFirstStopSignal.current) { isFirstStopSignal.current = false; return; }
-    doStop();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stopSignal]);
+    onPlayingChangeRef.current?.(playerState === 'playing');
+  }, [playerState]);
 
   // ── internal helpers ─────────────────────────────────────────────
   const getEnabledAudios = useCallback(() =>
@@ -105,8 +115,16 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
     if (mountedRef.current) {
       setPlayerState('stopped');
       setCurrentTime(0);
+      setBuffering(false);
     }
   }, []);
+
+  // ── stop choir when an individual card starts playing ─────────────
+  const isFirstStopSignal = useRef(true);
+  useEffect(() => {
+    if (isFirstStopSignal.current) { isFirstStopSignal.current = false; return; }
+    doStop();
+  }, [stopSignal, doStop]);
 
   const doPlay = useCallback(async (fromStart = true) => {
     const audios = getEnabledAudios();
@@ -151,6 +169,7 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
     stopTimer();
     Object.values(audiosRef.current).forEach(a => a.pause());
     setPlayerState('paused');
+    setBuffering(false);
   }, []);
 
   const doResume = useCallback(() => {
@@ -183,38 +202,45 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
   const toggleMute = () => setVolume(v => v > 0 ? 0 : 0.85);
 
   // ── progress ────────────────────────────────────────────────────
-  const progress     = duration ? (currentTime / duration) * 100 : 0;
-  const enabledCount = [...enabled].filter(id => audiosRef.current[id]).length;
+  const progress     = duration ? currentTime / duration : 0;
+  const enabledCount = tracks.filter(t => enabled.has(t.id)).length;
   const isPlaying    = playerState === 'playing';
   const isPaused     = playerState === 'paused';
   const isActive     = isPlaying || isPaused;
+  const ready        = duration > 0;
+
+  const status = buffering ? 'Buffering…'
+    : isPlaying ? `Playing ${enabledCount} of ${tracks.length} voices`
+    : isPaused ? 'Paused'
+    : !ready ? 'Loading audio…'
+    : 'Play all voices together';
 
   return (
     <motion.div
       className={`choir-player${isPlaying ? ' playing' : isPaused ? ' paused' : ''}`}
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
     >
       {/* ── Header ────────────────────────────────────────────────── */}
       <div className="choir-player-header">
         <div className="choir-header-left">
           <div className="choir-player-icon">
-            <FiUsers />
+            {isPlaying ? <Equalizer active /> : <FiUsers />}
           </div>
           <div>
-            <div className="choir-player-title">Choir Mix</div>
+            <h3 className="choir-player-title">Choir Mix</h3>
             <div className="choir-player-subtitle" role="status">
-              {isPlaying ? 'Playing' : isPaused ? 'Paused' : 'Play all voices together'}
+              {status}
             </div>
           </div>
         </div>
-        <span className="badge">
+        <span className="choir-player-count">
           <span className="num">{enabledCount}/{tracks.length}</span> voice{tracks.length !== 1 ? 's' : ''}
         </span>
       </div>
 
-      {/* ── Voice checkboxes ──────────────────────────────────────── */}
+      {/* ── Voice toggles ─────────────────────────────────────────── */}
       <div className="choir-voices" role="group" aria-label="Select voices">
         {tracks.map(t => {
           const key   = voiceKey(t.title);
@@ -224,76 +250,76 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers }) {
             <button
               key={t.id}
               type="button"
-              className={`choir-voice-chip${isOn ? ' enabled' : ' disabled'}`}
+              className={`choir-voice-chip ${key}${isOn ? ' enabled' : ' disabled'}`}
               onClick={() => toggleVoice(t.id)}
               aria-pressed={isOn}
               title={`${isOn ? 'Remove' : 'Add'} ${name}`}
             >
-              <span className="choir-voice-check" aria-hidden="true">
-                {isOn && <FiCheck />}
-              </span>
               <span className={`voice-tile voice-fill ${key}`} aria-hidden="true">
                 {voiceLetter(t.title)}
               </span>
               <span className="choir-voice-label">{name}</span>
+              <span className="choir-voice-check" aria-hidden="true">
+                {isOn && <FiCheck />}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* ── Transport controls ────────────────────────────────────── */}
-      <div className="choir-controls">
-        {/* Play / Pause */}
-        <button
-          type="button"
-          className="btn btn-primary btn-icon choir-play-btn"
-          onClick={() => {
-            if (isPlaying)  doPause();
-            else if (isPaused) doResume();
-            else            doPlay(true);
-          }}
-          disabled={enabledCount === 0}
-          aria-label={isPlaying ? 'Pause choir' : isPaused ? 'Resume choir' : 'Play choir'}
-        >
-          {isPlaying ? <FiPause /> : <FiPlay />}
-        </button>
+      {/* ── Transport ─────────────────────────────────────────────── */}
+      <div className="choir-transport">
+        <div className="choir-buttons">
+          <button
+            type="button"
+            className={`choir-play-btn${buffering ? ' is-buffering' : ''}`}
+            onClick={() => {
+              if (isPlaying)  doPause();
+              else if (isPaused) doResume();
+              else            doPlay(true);
+            }}
+            disabled={enabledCount === 0}
+            aria-label={isPlaying ? 'Pause choir' : isPaused ? 'Resume choir' : 'Play choir'}
+          >
+            {isPlaying ? <FiPause /> : <FiPlay className="play-icon-offset" />}
+          </button>
 
-        {/* Stop */}
-        <button
-          type="button"
-          className="btn btn-secondary btn-icon"
-          onClick={doStop}
-          disabled={!isActive}
-          aria-label="Stop and reset"
-          title="Stop"
-        >
-          <FiSquare />
-        </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon choir-stop-btn"
+            onClick={doStop}
+            disabled={!isActive}
+            aria-label="Stop and reset"
+            title="Stop"
+          >
+            <FiSquare />
+          </button>
+        </div>
 
-        {/* Progress + time */}
         <div className="choir-progress-section">
-          <input
-            type="range"
-            className="range-slider"
-            min={0}
-            max={duration}
-            step={0.1}
-            value={currentTime}
-            onChange={seek}
-            disabled={!duration}
-            aria-label="Playback position"
-            aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
-            style={{ '--range-pct': `${progress}%` }}
-          />
+          <Waveform seed={tracks.map(t => t.id).join('')} bars={64} progress={progress} active={isPlaying}>
+            <input
+              type="range"
+              className="range-slider"
+              min={0}
+              max={duration}
+              step={0.1}
+              value={currentTime}
+              onChange={seek}
+              disabled={!duration}
+              aria-label="Playback position"
+              aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+            />
+          </Waveform>
           <div className="choir-time-row num">
             <span>{formatTime(currentTime)}</span>
-            <span>{formatTime(duration)}</span>
+            <span>{ready ? formatTime(duration) : '--:--'}</span>
           </div>
         </div>
       </div>
 
       {playFailed && (
-        <p className="field-error choir-error"><FiAlertCircle /> A track could not be played. Please try again.</p>
+        <p className="field-error choir-error" role="alert"><FiAlertCircle /> A track could not be played. Please try again.</p>
       )}
 
       {/* ── Master volume ─────────────────────────────────────────── */}

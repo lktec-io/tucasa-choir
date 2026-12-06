@@ -8,11 +8,50 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  transition: border-color var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--duration-slow) var(--ease),
+              transform var(--duration-slow) var(--ease);
+}
+
+/* Gold line that draws across the top on hover */
+.hymn-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-gold), var(--brand-gold-light), var(--brand-royal));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 320ms var(--ease-out);
+}
+
+/* Faint staff lines in the corner */
+.hymn-card::after {
+  content: '';
+  position: absolute;
+  right: -10px;
+  bottom: 44px;
+  width: 140px;
+  height: 46px;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, var(--color-border) 0 1px, transparent 1px 10px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+  opacity: 0.6;
 }
 
 .hymn-card:hover {
   border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-3px);
+}
+
+.hymn-card:hover::before,
+.hymn-card:focus-within::before {
+  transform: scaleX(1);
 }
 
 .hymn-card-header {
@@ -26,13 +65,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   font-size: 18px;
-  color: var(--color-gold);
-  background: var(--color-surface-sunken);
+  color: var(--ink-gold);
+  background: var(--ink-gradient);
   border-radius: var(--radius-md);
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+
+.hymn-card:hover .hymn-card-icon {
+  transform: rotate(-8deg) scale(1.06);
 }
 
 .hymn-card-badges {
@@ -42,18 +86,24 @@
   gap: var(--space-1);
 }
 
+.badge-audio {
+  background: var(--color-primary-soft);
+  color: var(--color-link);
+}
+
 .hymn-card-title {
   font-size: var(--text-lg);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
-/* The title link stretches over the whole card */
+/* The title link stretches over the whole card (the card is the
+   positioned ancestor; nothing between them may be positioned) */
 .hymn-card-link::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-lg);
+  z-index: 1;
 }
 
 .hymn-card-link:focus-visible {
@@ -62,7 +112,8 @@
 
 .hymn-card-link:focus-visible::after {
   outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
 }
 
 .hymn-card-desc {
@@ -103,7 +154,7 @@
 }
 
 .hymn-card:hover .hymn-card-open svg {
-  transform: translateX(2px);
+  transform: translateX(3px);
 }
 
 .hymn-card-skeleton {
@@ -114,4 +165,17 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+}
+
+@media (max-width: 480px) {
+  .hymn-card {
+    padding: var(--space-4);
+    gap: var(--space-2);
+  }
+
+  .hymn-card-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
 }
