@@ -20,7 +20,6 @@ export default function AdminShell({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
-
   return (
     <div className="shell">
       <div className={`shell-overlay${open ? ' visible' : ''}`} onClick={() => setOpen(false)} aria-hidden="true" />
