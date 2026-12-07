@@ -26,15 +26,20 @@ function Highlight({ text = '', term }) {
   return parts;
 }
 
-export default function HymnCard({ hymn, index = 0, highlight = '' }) {
+// `ref` is forwarded so AnimatePresence (popLayout) can measure the card
+export default function HymnCard({ hymn, index = 0, highlight = '', animateLayout = false, ref }) {
   const tracks = hymn.trackCount || 0;
 
   return (
     <motion.article
+      ref={ref}
+      layout={animateLayout ? 'position' : false}
       className="hymn-card"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1], delay: Math.min(index, 8) * 0.035 }}
+      initial={{ opacity: 0, y: 14, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
+      whileHover={{ y: -3, transition: { duration: 0.2 } }}
+      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: Math.min(index, 8) * 0.035 }}
     >
       <div className="hymn-card-header">
         <div className="hymn-card-icon" aria-hidden="true">

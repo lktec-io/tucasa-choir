@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// TUCASA TIA Choir: Firestore security rules.
+//
+// NOT deployed automatically. Paste into Firebase console -> Firestore
+// Database -> Rules, after replacing the admin email placeholder below.
+// Compare with the rules currently published first: any collection not
+// listed here becomes inaccessible.
+//
+// Who can do what:
+//   - Everyone:  read hymns and audioTracks (public library, unchanged).
+//   - Admins:    full read/write on everything the admin pages use.
+//   - Members:   signed in through an email sign-in link (verified email);
+//                can read ONLY the member record(s) whose `email` equals
+//                their verified email, and ONLY the attendanceRecords that
+//                belong to those members. Members cannot write anything.
+//   - Nobody else can read members or attendance data.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Keep this list identical to VITE_ADMIN_EMAILS in Netlify (lower case).
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'ADMIN_EMAIL_HERE@example.com'
+        ];
+    }
+
+    // Email-link sign-in always yields a verified email address.
+    function isVerifiedMember() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    // The member document with this id carries the caller's verified email.
+    function ownsMember(memberId) {
+      return isVerifiedMember()
+        && get(/databases/$(database)/documents/members/$(memberId)).data.email
+           == request.auth.token.email;
+    }
+
+    // ── Public hymn library ──────────────────────────────────────────
+    match /hymns/{hymnId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /audioTracks/{trackId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ── Members: private ─────────────────────────────────────────────
+    // A member's query must be `where('email', '==', <their email>)`.
+    match /members/{memberId} {
+      allow read: if isAdmin()
+        || (isVerifiedMember() && resource.data.email == request.auth.token.email);
+      allow write: if isAdmin();
+    }
+
+    // ── Attendance ───────────────────────────────────────────────────
+    match /attendanceSessions/{sessionId} {
+      allow read, write: if isAdmin();
+    }
+
+    // A member's query must be `where('memberId', '==', <their member id>)`.
+    match /attendanceRecords/{recordId} {
+      allow read: if isAdmin() || ownsMember(resource.data.memberId);
+      allow write: if isAdmin();
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

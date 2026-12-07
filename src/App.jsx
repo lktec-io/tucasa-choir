@@ -11,6 +11,8 @@ import HymnDetails from './pages/HymnDetails';
 import Admin from './pages/Admin';
 import AttendanceAdmin from './pages/AttendanceAdmin';
 import AttendancePortal from './pages/AttendancePortal';
+import MemberAttendance from './pages/MemberAttendance';
+import { SECURE_ATTENDANCE } from './config/access';
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -64,7 +66,8 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<Home />} />
                   <Route path="/hymn/:id" element={<HymnDetails />} />
-                  <Route path="/attendance" element={<AttendancePortal />} />
+                  {/* Verified member portal once firestore.rules are live; see src/config/access.js */}
+                  <Route path="/attendance" element={SECURE_ATTENDANCE ? <MemberAttendance /> : <AttendancePortal />} />
                 </Routes>
               </main>
               <Footer />

@@ -383,3 +383,17 @@
     grid-template-columns: 1fr;
   }
 }
+
+.pdf-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hd-hero .gold-particles {
+  z-index: -1;
+}
+
+.hd-now-playing .pulse-dot {
+  margin: 0 2px;
+}

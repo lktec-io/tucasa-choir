@@ -43,10 +43,10 @@
   opacity: 0.6;
 }
 
+/* The lift itself is driven by framer (whileHover) so it composes with layout animation */
 .hymn-card:hover {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-md);
-  transform: translateY(-3px);
 }
 
 .hymn-card:hover::before,

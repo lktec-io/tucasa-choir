@@ -927,3 +927,42 @@ button.stat-card:hover {
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
+
+/* Confirmation dialogs animate in */
+.confirm-dialog[open] {
+  animation: dialog-in 220ms var(--ease-out);
+}
+
+.confirm-dialog[open]::backdrop {
+  animation: backdrop-in 220ms ease-out;
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Success/error notices slide in */
+.notice {
+  animation: notice-in 240ms var(--ease-out);
+}
+
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.notice-info {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.notice-success {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}

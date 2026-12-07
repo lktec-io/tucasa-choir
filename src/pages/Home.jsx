@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
-import { FiArrowRight, FiArrowUpRight, FiCalendar, FiHeadphones, FiFileText, FiX } from 'react-icons/fi';
+import {
+  FiArrowRight, FiArrowUpRight, FiCalendar, FiHeadphones, FiFileText, FiX, FiUsers, FiMusic,
+} from 'react-icons/fi';
 import { BsWhatsapp } from 'react-icons/bs';
 import { db } from '../firebase/config';
 import HymnCard from '../components/HymnCard';
@@ -11,7 +13,8 @@ import { SkeletonCard } from '../components/Loader';
 import EmptyState from '../components/EmptyState';
 import MusicStaff from '../components/music/MusicStaff';
 import Equalizer from '../components/music/Equalizer';
-import { Reveal, CountUp } from '../components/motion';
+import { GoldParticles, StaffDivider, ScrollIndicator, PulseDot } from '../components/music/effects';
+import { Reveal, CountUp, Stagger, StaggerItem, TextReveal, Parallax } from '../components/motion';
 import { voiceKey, voiceLetter } from '../utils/voice';
 import '../styles/Home.css';
 
@@ -106,6 +109,7 @@ export default function Home() {
           <div className="light-rays" />
           <div className="glow-orb gold hero-orb-a" />
           <div className="glow-orb blue hero-orb-b" />
+          <GoldParticles />
         </div>
         <MusicStaff className="hero-staff" tone="light" />
 
@@ -116,15 +120,19 @@ export default function Home() {
               TUCASA TIA Mbeya Choir
             </motion.p>
 
-            <motion.h1 className="hero-title" {...fadeUp(0.08)}>
-              Learn every hymn, <span className="hero-title-accent">one voice</span> at a time.
-            </motion.h1>
+            <TextReveal
+              as="h1"
+              className="hero-title"
+              text="Learn every hymn, one voice at a time."
+              accent={['one', 'voice']}
+              delay={0.1}
+            />
 
-            <motion.p className="hero-subtitle" {...fadeUp(0.16)}>
+            <motion.p className="hero-subtitle" {...fadeUp(0.55)}>
               A practice companion for sacred music. Explore our library and access guide tracks for every voice part.
             </motion.p>
 
-            <motion.div className="hero-actions" {...fadeUp(0.24)}>
+            <motion.div className="hero-actions" {...fadeUp(0.65)}>
               <a href="#hymns" className="btn btn-gold hero-btn">
                 Explore Library <FiArrowRight />
               </a>
@@ -133,7 +141,7 @@ export default function Home() {
               </Link>
             </motion.div>
 
-            <motion.dl className="hero-stats" {...fadeUp(0.32)}>
+            <motion.dl className="hero-stats" {...fadeUp(0.75)}>
               <div className="hero-stat">
                 <dd className="hero-stat-num">{loading ? <span className="num">—</span> : <CountUp value={hymns.length} />}</dd>
                 <dt className="hero-stat-label">Hymns</dt>
@@ -155,8 +163,10 @@ export default function Home() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.8, ease: EASE, delay: 0.1 }}
           >
-            <div className="hero-logo-frame">
+            <Parallax offset={24} className="hero-logo-frame">
+              <span className="hero-logo-halo" aria-hidden="true" />
               <span className="hero-logo-ring" aria-hidden="true" />
+              <span className="hero-logo-shine" aria-hidden="true" />
               <img
                 className="hero-logo"
                 src="/logo-480.jpg"
@@ -165,7 +175,7 @@ export default function Home() {
                 height="480"
                 fetchPriority="high"
               />
-            </div>
+            </Parallax>
             <ul className="hero-voices" aria-label="Voice parts">
               {VOICE_PARTS.map((part, i) => (
                 <motion.li
@@ -183,10 +193,61 @@ export default function Home() {
           </motion.div>
         </div>
 
+        <ScrollIndicator href="#practice" />
+
         <svg className="hero-curve" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 60V28C240 4 480 0 720 18s480 34 720 10v32z" />
         </svg>
       </section>
+
+      {/* ── How practice works ──────────────────────────────────────── */}
+      <section className="practice-section" id="practice">
+        <div className="container">
+          <Reveal className="section-header section-header-center">
+            <p className="section-label with-rule">Practise With Us</p>
+            <h2 className="section-title">Everything you need to learn your part</h2>
+          </Reveal>
+
+          <Stagger as="ul" className="practice-grid" gap={0.1}>
+            <StaggerItem as="li" className="practice-card practice-mix">
+              <div className="practice-visual" aria-hidden="true">
+                <span className="practice-bars">
+                  {Array.from({ length: 14 }, (_, i) => (
+                    <i key={i} style={{ '--i': i, height: `${30 + ((i * 37) % 60)}%` }} />
+                  ))}
+                </span>
+              </div>
+              <h3 className="practice-title"><FiUsers aria-hidden="true" /> Choir Mix</h3>
+              <p className="practice-text">Play every voice together, or switch parts on and off to hear how yours fits the harmony.</p>
+            </StaggerItem>
+
+            <StaggerItem as="li" className="practice-card practice-voices">
+              <div className="practice-visual" aria-hidden="true">
+                {VOICE_PARTS.map((part, i) => (
+                  <span key={part} className={`voice-tile voice-fill ${voiceKey(part)}`} style={{ '--i': i }}>
+                    {voiceLetter(part)}
+                  </span>
+                ))}
+              </div>
+              <h3 className="practice-title"><FiHeadphones aria-hidden="true" /> Voice Parts</h3>
+              <p className="practice-text">Soprano, alto, tenor and bass guide tracks, each with its own player and download.</p>
+            </StaggerItem>
+
+            <StaggerItem as="li" className="practice-card practice-sheet">
+              <div className="practice-visual" aria-hidden="true">
+                <span className="practice-page">
+                  <i /><i /><i /><i /><i />
+                  <FiMusic className="practice-page-note" />
+                </span>
+              </div>
+              <h3 className="practice-title"><FiFileText aria-hidden="true" /> Sheet Music</h3>
+              <p className="practice-text">Preview the score while you listen, or download it for offline rehearsal.</p>
+            </StaggerItem>
+          </Stagger>
+        </div>
+      </section>
+
+      <StaffDivider className="home-divider" />
 
       {/* ── Recently added ──────────────────────────────────────────── */}
       {recent.length > 0 && (
@@ -203,7 +264,7 @@ export default function Home() {
             </Reveal>
             <ol className="recently-list">
               {recent.map((hymn, i) => (
-                <Reveal as="li" key={hymn.id} delay={Math.min(i, 5) * 0.05}>
+                <Reveal as="li" key={hymn.id} variant="left" y={12} delay={Math.min(i, 5) * 0.06}>
                   <Link to={`/hymn/${hymn.id}`} className="recently-card">
                     <span className="recently-card-num num">{String(i + 1).padStart(2, '0')}</span>
                     <span className="recently-card-text">
@@ -319,11 +380,39 @@ export default function Home() {
             />
           ) : (
             <div className="hymns-grid">
-              {filtered.map((hymn, i) => (
-                <HymnCard key={hymn.id} hymn={hymn} index={i} highlight={term} />
-              ))}
+              {/* Layout animation is skipped for very long lists to stay smooth */}
+              <AnimatePresence mode="popLayout" initial={false}>
+                {filtered.map((hymn, i) => (
+                  <HymnCard
+                    key={hymn.id}
+                    hymn={hymn}
+                    index={i}
+                    highlight={term}
+                    animateLayout={filtered.length <= 60}
+                  />
+                ))}
+              </AnimatePresence>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* ── Attendance portal entry ─────────────────────────────────── */}
+      <section className="attend-cta-section">
+        <div className="container">
+          <Reveal variant="scale" className="attend-cta">
+            <GoldParticles count={10} />
+            <div className="attend-cta-text">
+              <p className="attend-cta-eyebrow"><PulseDot /> Member Portal</p>
+              <h2 className="attend-cta-title">Check your attendance</h2>
+              <p className="attend-cta-desc">
+                Choir members can open their personal attendance history: sessions recorded, attended and missed.
+              </p>
+            </div>
+            <Link to="/attendance" className="btn btn-gold attend-cta-btn">
+              <FiCalendar /> Open My Attendance <FiArrowRight />
+            </Link>
+          </Reveal>
         </div>
       </section>
 

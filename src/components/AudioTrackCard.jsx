@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiPlay, FiPause, FiDownload, FiAlertCircle } from 'react-icons/fi';
+import { FiDownload, FiAlertCircle } from 'react-icons/fi';
 import { voiceKey, voiceLetter } from '../utils/voice';
 import Equalizer from './music/Equalizer';
 import Waveform from './music/Waveform';
+import { PlayPauseIcon } from './music/effects';
 import '../styles/AudioTrackCard.css';
 
 function formatTime(seconds) {
@@ -157,7 +158,7 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
             onClick={togglePlay}
             aria-label={`${playing ? 'Pause' : 'Play'} ${track.title}`}
           >
-            {playing ? <FiPause /> : <FiPlay className="play-icon-offset" />}
+            <PlayPauseIcon playing={playing} />
           </button>
           <div className="audio-progress-wrap">
             <Waveform seed={track.id} bars={40} progress={progress} active={playing && !buffering} className="audio-track-wave">

@@ -23,6 +23,26 @@ import AdminShell from '../components/AdminShell';
 import { Loader } from '../components/Loader';
 import { useConfirm } from '../hooks/useConfirm';
 import { voiceKey, voiceLetter } from '../utils/voice';
+import { isAdminUser } from '../config/access';
+
+/* Shown when a signed-in account is not on the admin list (e.g. a choir
+   member who signed in to the attendance portal). */
+function NotAdmin({ email }) {
+  return (
+    <div className="admin-auth-page">
+      <div className="admin-auth-card">
+        <h1 className="admin-auth-title">Admins only</h1>
+        <p className="admin-auth-subtitle" style={{ margin: '8px 0 20px' }}>
+          {email} is signed in but is not an administrator account.
+        </p>
+        <div className="form-actions">
+          <a href="/attendance" className="btn btn-secondary">My Attendance</a>
+          <button type="button" className="btn btn-primary" onClick={() => signOut(auth)}>Sign out</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 import '../styles/Admin.css';
 
 /* ─── FileDropZone ───────────────────────────────────────────────── */
@@ -806,7 +826,7 @@ export default function Admin() {
   useEffect(() => onAuthStateChanged(auth, u => setUser(u || null)), []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!isAdminUser(user)) return;
     const q = query(collection(db, 'hymns'), orderBy('createdAt', 'desc'));
     return onSnapshot(q, snap => {
       setHymns(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -815,6 +835,7 @@ export default function Admin() {
 
   if (user === undefined) return <div className="shell-loading"><Loader /></div>;
   if (!user) return <AuthForm />;
+  if (!isAdminUser(user)) return <NotAdmin email={user.email} />;
 
   return (
     <AdminShell

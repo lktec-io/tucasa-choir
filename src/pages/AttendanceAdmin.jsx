@@ -8,6 +8,7 @@ import {
   where, getDocs, limit
 } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import { isAdminUser } from '../config/access';
 import { toast } from 'react-hot-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -157,7 +158,8 @@ function MembersView({ members }) {
           gender: form.gender,
           voicePart: form.voicePart,
           phone: form.phone.trim(),
-          email: form.email.trim(),
+          // lower-cased so it matches the sign-in email used by the member portal
+          email: form.email.trim().toLowerCase(),
         });
         toast.success('Member updated.');
       } else {
@@ -166,7 +168,8 @@ function MembersView({ members }) {
           gender: form.gender,
           voicePart: form.voicePart,
           phone: form.phone.trim(),
-          email: form.email.trim(),
+          // lower-cased so it matches the sign-in email used by the member portal
+          email: form.email.trim().toLowerCase(),
           createdAt: serverTimestamp(),
         });
         const membershipId = 'TIA-' + ref.id.slice(0, 6).toUpperCase();
@@ -1004,7 +1007,7 @@ export default function AttendanceAdmin() {
   useEffect(() => onAuthStateChanged(auth, u => setUser(u || null)), []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!isAdminUser(user)) return;
     const q1 = query(collection(db, 'members'), orderBy('createdAt', 'asc'));
     const q2 = query(collection(db, 'attendanceSessions'), orderBy('createdAt', 'desc'));
     const unsub1 = onSnapshot(q1, snap => setMembers(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
@@ -1013,11 +1016,12 @@ export default function AttendanceAdmin() {
   }, [user]);
 
   useEffect(() => {
-    if (user === null) navigate('/admin');
+    // Non-admin accounts are sent to /admin, which explains and offers sign-out
+    if (user === null || (user && !isAdminUser(user))) navigate('/admin');
   }, [user, navigate]);
 
   if (user === undefined) return <div className="shell-loading"><Loader /></div>;
-  if (!user) return null;
+  if (!user || !isAdminUser(user)) return null;
 
   const openSession = (session) => {
     setSelectedSession(session);

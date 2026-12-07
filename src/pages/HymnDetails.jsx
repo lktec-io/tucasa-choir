@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { doc, getDoc, collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
-import { FiArrowLeft, FiCalendar, FiHeadphones, FiDownload, FiEye, FiImage, FiX, FiMaximize2, FiInfo } from 'react-icons/fi';
+import { FiArrowLeft, FiCalendar, FiHeadphones, FiDownload, FiEye, FiImage, FiX, FiMaximize2, FiInfo, FiCheck } from 'react-icons/fi';
 import { BsFilePdf } from 'react-icons/bs';
 import { db } from '../firebase/config';
 import AudioTrackCard from '../components/AudioTrackCard';
@@ -11,6 +11,7 @@ import { Loader } from '../components/Loader';
 import EmptyState from '../components/EmptyState';
 import MusicStaff from '../components/music/MusicStaff';
 import Equalizer from '../components/music/Equalizer';
+import { PulseDot, GoldParticles } from '../components/music/effects';
 import { PageTransition, Reveal } from '../components/motion';
 import { voiceKey, voiceLetter, voiceName } from '../utils/voice';
 import '../styles/HymnDetails.css';
@@ -27,8 +28,10 @@ async function triggerDownload(url, filename) {
     a.download = filename || 'sheet-music';
     a.click();
     URL.revokeObjectURL(a.href);
+    return 'saved';
   } catch {
     window.open(url, '_blank');
+    return 'opened';
   }
 }
 
@@ -46,7 +49,8 @@ export default function HymnDetails() {
   const [loading, setLoading] = useState(true);
   const [tracksLoading, setTracksLoading] = useState(true);
   const [showPreview, setShowPreview] = useState(false);
-  const [downloading, setDownloading] = useState(false);
+  // 'idle' | 'loading' | 'saved' | 'opened'
+  const [download, setDownload] = useState('idle');
   // Cross-component sync: incrementing stops the target group
   const [cardStopSignal,  setCardStopSignal]  = useState(0);
   const [choirStopSignal, setChoirStopSignal] = useState(0);
@@ -118,10 +122,11 @@ export default function HymnDetails() {
     else navigate('/#hymns');
   };
 
-  const download = async () => {
-    setDownloading(true);
-    await triggerDownload(hymn.pdfUrl, hymn.pdfOriginalName || `${hymn.title} Sheet Music`);
-    setDownloading(false);
+  const startDownload = async () => {
+    setDownload('loading');
+    const result = await triggerDownload(hymn.pdfUrl, hymn.pdfOriginalName || `${hymn.title} Sheet Music`);
+    setDownload(result);
+    setTimeout(() => setDownload('idle'), 2400);
   };
 
   if (loading) return <div className="hymn-details-page"><div className="container"><Loader text="Opening hymn…" /></div></div>;
@@ -134,6 +139,7 @@ export default function HymnDetails() {
       {/* ── Workspace header ─────────────────────────────────────────── */}
       <header className="hd-hero">
         <div className="light-rays hd-rays" aria-hidden="true" />
+        <GoldParticles count={12} />
         <MusicStaff className="hd-staff" tone="light" notes={5} />
 
         <div className="container hd-hero-inner">
@@ -159,6 +165,7 @@ export default function HymnDetails() {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2 }}
                   >
+                    <PulseDot />
                     <Equalizer active />
                     <span>Now playing: <strong>{nowPlaying.label}</strong></span>
                   </motion.p>
@@ -278,10 +285,24 @@ export default function HymnDetails() {
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={download}
-                    disabled={downloading}
+                    onClick={startDownload}
+                    disabled={download === 'loading'}
                   >
-                    {downloading ? <><span className="spinner" /> Downloading…</> : <><FiDownload /> Download</>}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={download}
+                        className="pdf-btn-label"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.16 }}
+                      >
+                        {download === 'loading' ? <><span className="spinner" /> Downloading…</>
+                          : download === 'saved' ? <><FiCheck /> Downloaded</>
+                          : download === 'opened' ? <><FiCheck /> Opened in new tab</>
+                          : <><FiDownload /> Download</>}
+                      </motion.span>
+                    </AnimatePresence>
                   </button>
                 </div>
               ) : (

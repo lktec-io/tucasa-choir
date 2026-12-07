@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
-  FiPlay, FiPause, FiSquare, FiVolume2, FiVolume1,
+  FiSquare, FiVolume2, FiVolume1,
   FiVolumeX, FiUsers, FiCheck, FiAlertCircle
 } from 'react-icons/fi';
 import { voiceKey, voiceLetter, voiceName } from '../utils/voice';
 import Equalizer from './music/Equalizer';
 import Waveform from './music/Waveform';
+import { PlayPauseIcon } from './music/effects';
 import '../styles/ChoirPlayer.css';
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
@@ -281,7 +282,7 @@ export default function ChoirPlayer({ tracks, stopSignal = 0, stopOthers, onPlay
             disabled={enabledCount === 0}
             aria-label={isPlaying ? 'Pause choir' : isPaused ? 'Resume choir' : 'Play choir'}
           >
-            {isPlaying ? <FiPause /> : <FiPlay className="play-icon-offset" />}
+            <PlayPauseIcon playing={isPlaying} />
           </button>
 
           <button
