@@ -479,6 +479,9 @@ export default function MemberAttendance() {
   });
   const [linkError, setLinkError] = useState('');
   const started = useRef(false);
+  // The sign-in link is captured once so a mistyped email can be retried
+  // after the address bar has been cleaned up.
+  const linkHref = useRef(window.location.href);
 
   const [memberData, setMemberData] = useState(null);   // { uid, members, error }
   const [chosenId, setChosenId] = useState(null);
@@ -489,16 +492,21 @@ export default function MemberAttendance() {
   const completeSignIn = (email) => {
     setLinkState('completing');
     setLinkError('');
-    signInWithEmailLink(auth, email, window.location.href)
+    // Remove the one-time code from the address bar (and browser history)
+    window.history.replaceState(null, '', '/attendance');
+    signInWithEmailLink(auth, email, linkHref.current)
       .then(() => {
         window.localStorage.removeItem(EMAIL_KEY);
-        window.history.replaceState(null, '', '/attendance');
         setLinkState('none');
       })
       .catch(err => {
-        window.history.replaceState(null, '', '/attendance');
-        setLinkError(authMessage(err));
-        setLinkState(err?.code === 'auth/invalid-credential' ? 'needEmail' : 'none');
+        // A remembered email that does not match is discarded
+        window.localStorage.removeItem(EMAIL_KEY);
+        const retryable = ['auth/invalid-email', 'auth/invalid-credential', 'auth/missing-email'].includes(err?.code);
+        setLinkError(retryable
+          ? 'That email does not match the one this link was sent to. Please enter the exact address you used.'
+          : authMessage(err));
+        setLinkState(retryable ? 'needEmail' : 'none');
       });
   };
 
@@ -507,7 +515,6 @@ export default function MemberAttendance() {
     if (linkState !== 'completing' || started.current) return;
     started.current = true;
     completeSignIn(window.localStorage.getItem(EMAIL_KEY));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkState]);
 
   // Member record(s) whose saved email is the verified sign-in email

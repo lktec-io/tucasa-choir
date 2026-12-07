@@ -1,20 +1,24 @@
 rules_version = '2';
 
-// TUCASA TIA Choir: Firestore security rules.
+// TUCASA TIA Choir: Firestore security rules (proposed, NOT yet published).
 //
-// NOT deployed automatically. Paste into Firebase console -> Firestore
-// Database -> Rules, after replacing the admin email placeholder below.
-// Compare with the rules currently published first: any collection not
-// listed here becomes inaccessible.
+// To publish: Firebase console -> Firestore Database -> Rules. Replace the
+// admin UID placeholder first (Authentication -> Users -> "User UID" column).
+// Any collection not listed here becomes inaccessible.
 //
-// Who can do what:
-//   - Everyone:  read hymns and audioTracks (public library, unchanged).
-//   - Admins:    full read/write on everything the admin pages use.
-//   - Members:   signed in through an email sign-in link (verified email);
-//                can read ONLY the member record(s) whose `email` equals
-//                their verified email, and ONLY the attendanceRecords that
-//                belong to those members. Members cannot write anything.
-//   - Nobody else can read members or attendance data.
+// Tested with firestore-tests/rules.test.mjs against the Firestore emulator.
+//
+// Access model
+//   Public          read hymns, audioTracks (unchanged).
+//   Admins          identified by Firebase Auth UID, which the client cannot
+//                   choose or forge. Full read/write on everything below.
+//   Members         signed in via email link (verified email). Read-only:
+//                   member docs whose `email` equals their verified email,
+//                   and attendanceRecords of those member docs.
+//   Everyone else   nothing.
+//
+// VITE_ADMIN_EMAILS in Netlify only hides admin screens in the UI;
+// it is NOT a security boundary. These rules are.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,25 +27,25 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Keep this list identical to VITE_ADMIN_EMAILS in Netlify (lower case).
     function isAdmin() {
-      return signedIn()
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() in [
-          'ADMIN_EMAIL_HERE@example.com'
-        ];
+      return signedIn() && request.auth.uid in [
+        'ADMIN_UID_HERE'
+      ];
     }
 
-    // Email-link sign-in always yields a verified email address.
-    function isVerifiedMember() {
+    // email_verified is set by Firebase only after the address is proven
+    // (email-link sign-in proves it). A password account created with someone
+    // else's address is unverified and gets nothing.
+    function verifiedEmail() {
       return signedIn()
         && request.auth.token.email is string
         && request.auth.token.email_verified == true;
     }
 
-    // The member document with this id carries the caller's verified email.
+    // True when the member document `memberId` carries the caller's email.
+    // The id comes from the stored record, never from the client.
     function ownsMember(memberId) {
-      return isVerifiedMember()
+      return verifiedEmail()
         && get(/databases/$(database)/documents/members/$(memberId)).data.email
            == request.auth.token.email;
     }
@@ -57,26 +61,26 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ── Members: private ─────────────────────────────────────────────
-    // A member's query must be `where('email', '==', <their email>)`.
+    // ── Members (private) ────────────────────────────────────────────
+    // Member queries must filter: where('email', '==', <own email>).
     match /members/{memberId} {
       allow read: if isAdmin()
-        || (isVerifiedMember() && resource.data.email == request.auth.token.email);
+        || (verifiedEmail() && resource.data.email == request.auth.token.email);
       allow write: if isAdmin();
     }
 
-    // ── Attendance ───────────────────────────────────────────────────
+    // ── Attendance (private) ─────────────────────────────────────────
     match /attendanceSessions/{sessionId} {
       allow read, write: if isAdmin();
     }
 
-    // A member's query must be `where('memberId', '==', <their member id>)`.
+    // Member queries must filter: where('memberId', '==', <own member id>).
     match /attendanceRecords/{recordId} {
       allow read: if isAdmin() || ownsMember(resource.data.memberId);
       allow write: if isAdmin();
     }
 
-    // Everything else is closed.
+    // ── Everything else is closed ────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;
     }
