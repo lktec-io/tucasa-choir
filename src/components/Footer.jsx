@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { FiInstagram, FiYoutube } from 'react-icons/fi';
+import { FiInstagram, FiYoutube, FiShield } from 'react-icons/fi';
 import { BsWhatsapp } from 'react-icons/bs';
 import MusicStaff from './music/MusicStaff';
 import '../styles/Footer.css';
@@ -30,6 +30,7 @@ export default function Footer() {
               <Link to="/#hymns">Hymn Library</Link>
               <Link to="/attendance">My Attendance</Link>
               <Link to="/#support">Support</Link>
+              <Link to="/admin" className="footer-admin"><FiShield aria-hidden="true" /> Admin Login</Link>
             </div>
           </div>
 

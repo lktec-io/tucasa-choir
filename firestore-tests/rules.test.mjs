@@ -208,3 +208,19 @@ describe('Edge cases', () => {
     await assertFails(addDoc(collection(other, 'hymns'), { title: 'x' }));
   });
 });
+
+describe('Admin list consistency', () => {
+  test('src/config/access.js ADMIN_UIDS matches the isAdmin() list in firestore.rules', () => {
+    const uids = text => [...text.matchAll(/'([A-Za-z0-9]{20,40})'/g)].map(m => m[1]).sort();
+    const rulesList = rules.match(/function isAdmin\(\)[\s\S]*?\[([\s\S]*?)\]/)[1];
+    const appSource = readFileSync(new URL('../src/config/access.js', import.meta.url), 'utf8');
+    const appList = appSource.match(/ADMIN_UIDS = \[([\s\S]*?)\]/)[1];
+    const fromRules = uids(rulesList);
+    const fromApp = uids(appList);
+    if (!fromRules.length) throw new Error('no admin UIDs found in firestore.rules');
+    if (JSON.stringify(fromRules) !== JSON.stringify(fromApp)) {
+      throw new Error(`admin lists differ: rules ${fromRules.join(',')} vs app ${fromApp.join(',')}`);
+    }
+    if (!fromRules.includes(ADMIN_UID)) throw new Error('test ADMIN_UID is not in the rules list');
+  });
+});

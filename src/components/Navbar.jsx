@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiSun, FiMoon, FiMenu, FiX, FiArrowRight } from 'react-icons/fi';
+import { FiSun, FiMoon, FiMenu, FiX, FiArrowRight, FiShield } from 'react-icons/fi';
 import '../styles/Navbar.css';
 
 const LINKS = [
@@ -82,6 +82,12 @@ export default function Navbar({ theme, onToggleTheme }) {
         </nav>
 
         <div className="navbar-actions">
+          {/* Admin sign-in is reachable here so installed-app users never need to type /admin */}
+          <Link to="/admin" className="navbar-admin" title="Admin login">
+            <FiShield aria-hidden="true" />
+            <span>Admin</span>
+          </Link>
+
           <button
             type="button"
             className="btn btn-secondary btn-icon navbar-theme-btn"
@@ -159,6 +165,9 @@ export default function Navbar({ theme, onToggleTheme }) {
                 <button type="button" className="btn btn-secondary btn-block" onClick={onToggleTheme}>
                   {theme === 'dark' ? <><FiSun /> Light theme</> : <><FiMoon /> Dark theme</>}
                 </button>
+                <Link to="/admin" className="mobile-menu-admin" onClick={() => setMenuOpen(false)}>
+                  <FiShield aria-hidden="true" /> Admin login
+                </Link>
               </motion.div>
             </motion.nav>
           </>

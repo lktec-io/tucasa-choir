@@ -110,6 +110,10 @@
   transform: translateX(2px);
 }
 
+.footer-links .footer-admin svg {
+  color: var(--ink-gold);
+}
+
 .footer-copy {
   padding-top: var(--space-5);
   font-size: var(--text-sm);

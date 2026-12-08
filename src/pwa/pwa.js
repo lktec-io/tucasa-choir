@@ -106,8 +106,18 @@ export function promptAllowed() {
   return Date.now() - (s.dismissedAt || 0) > WAIT_DAYS[n - 1] * 86400000;
 }
 
+/* A new deploy installs a new worker, which takes over at once. The page
+   that is already open still runs the previous JavaScript, so tell it a
+   newer version is ready (UpdateNotice offers a reload). Not fired on the
+   very first install, when there was no previous version. */
+export const UPDATE_EVENT = 'tmc:update-ready';
+
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) window.dispatchEvent(new Event(UPDATE_EVENT));
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })

@@ -726,3 +726,72 @@
     animation: none;
   }
 }
+
+/* ── Search-style entry ──────────────────────────────────────────── */
+.ma-search-input {
+  min-height: 50px;
+  padding-right: 48px;
+  font-size: var(--text-base);
+}
+
+.ma-search .form-input-icon {
+  font-size: 1.1rem;
+}
+
+.ma-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 1.05rem;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.ma-search-clear:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+}
+
+.ma-search-clear:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ma-search + .ma-hint {
+  margin-top: var(--space-2);
+}
+
+/* Technical details for administrators (setup problems only) */
+.ma-tech {
+  align-self: stretch;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  text-align: left;
+  color: var(--color-text-muted);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.ma-tech summary {
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.ma-tech p {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.ma-tech code {
+  font-family: var(--font-mono);
+}

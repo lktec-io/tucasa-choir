@@ -20,7 +20,7 @@ import {
   FiList, FiSettings, FiMusic, FiUpload, FiTrash2, FiEdit3,
   FiEye, FiHeadphones, FiBookOpen, FiAlertCircle,
   FiChevronRight, FiCalendar, FiFileText, FiEyeOff, FiArrowLeft,
-  FiCheckCircle, FiShield, FiUsers
+  FiCheckCircle, FiShield, FiUsers, FiLogOut
 } from 'react-icons/fi';
 import AdminShell from '../components/AdminShell';
 import { Loader } from '../components/Loader';
@@ -29,20 +29,34 @@ import { useConfirm } from '../hooks/useConfirm';
 import { voiceKey, voiceLetter } from '../utils/voice';
 import { isAdminUser } from '../config/access';
 
-/* Shown when a signed-in account is not on the admin list (e.g. a choir
-   member who signed in to the attendance portal). */
+/* Signed in, but this account's Firebase UID is not an administrator
+   (for example a choir member who signed in to My Attendance). The check is
+   by UID, matching firestore.rules; email addresses never grant access. */
 function NotAdmin({ email }) {
   return (
-    <div className="admin-auth-page">
-      <div className="admin-auth-card">
-        <h1 className="admin-auth-title">Admins only</h1>
-        <p className="admin-auth-subtitle" style={{ margin: '8px 0 20px' }}>
-          {email} is signed in but is not an administrator account.
-        </p>
-        <div className="form-actions">
-          <a href="/attendance" className="btn btn-secondary">My Attendance</a>
-          <button type="button" className="btn btn-primary" onClick={() => signOut(auth)}>Sign out</button>
-        </div>
+    <div className="admin-auth-page split">
+      <AuthBrand />
+      <div className="admin-auth-panel">
+        <motion.div
+          className="admin-auth-card admin-auth-denied"
+          role="alert"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="admin-auth-denied-icon" aria-hidden="true"><FiLock /></div>
+          <h1 className="admin-auth-title">Access denied</h1>
+          <p className="admin-auth-subtitle">
+            <strong>{email || 'This account'}</strong> is signed in, but it is not an authorised TMC Choir administrator.
+          </p>
+          <div className="admin-auth-denied-actions">
+            <button type="button" className="btn btn-primary btn-block" onClick={() => signOut(auth)}>
+              <FiLogOut aria-hidden="true" /> Sign out and use another account
+            </button>
+            <a href="/attendance" className="btn btn-secondary btn-block"><FiCalendar aria-hidden="true" /> Go to My Attendance</a>
+          </div>
+        </motion.div>
+        <a href="/" className="admin-auth-back"><FiArrowLeft aria-hidden="true" /> Back to the website</a>
       </div>
     </div>
   );
@@ -252,8 +266,9 @@ function AuthForm() {
                 transition={{ duration: 0.2 }}
               >
                 <div className="admin-auth-heading">
-                  <h1 className="admin-auth-title">Welcome back</h1>
-                  <p className="admin-auth-subtitle">Sign in to the TMC Choir admin dashboard.</p>
+                  <p className="admin-auth-kicker"><FiShield aria-hidden="true" /> TMC Choir</p>
+                  <h1 className="admin-auth-title">Admin Portal</h1>
+                  <p className="admin-auth-subtitle">Welcome back. Sign in to manage hymns, members and attendance.</p>
                 </div>
 
                 {emailField}

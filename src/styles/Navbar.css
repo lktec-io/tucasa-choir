@@ -122,6 +122,57 @@
   min-height: 40px;
 }
 
+/* Quiet admin entry: visible, but never louder than the public actions */
+.navbar-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  border-radius: var(--radius-md);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.navbar-admin svg {
+  font-size: 0.95rem;
+  color: var(--color-gold);
+}
+
+.navbar-admin:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+}
+
+.navbar-admin:focus-visible,
+.mobile-menu-admin:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.mobile-menu-admin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  border-radius: var(--radius-md);
+}
+
+.mobile-menu-admin svg {
+  color: var(--color-gold);
+}
+
+.mobile-menu-admin:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+}
+
 .navbar-menu-btn {
   display: none;
 }
@@ -200,6 +251,7 @@
 
 @media (max-width: 768px) {
   .navbar-links,
+  .navbar-admin,
   .navbar-theme-btn {
     display: none;
   }

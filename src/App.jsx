@@ -13,6 +13,7 @@ import AttendanceAdmin from './pages/AttendanceAdmin';
 import MemberAttendance from './pages/MemberAttendance';
 import InstallPrompt from './components/pwa/InstallPrompt';
 import OfflineNotice from './components/pwa/OfflineNotice';
+import UpdateNotice from './components/pwa/UpdateNotice';
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -51,6 +52,7 @@ export default function App() {
         }}
       />
       <OfflineNotice />
+      <UpdateNotice />
       <Routes>
         {/* Admin routes — no public navbar/footer */}
         <Route path="/admin" element={<Admin />} />

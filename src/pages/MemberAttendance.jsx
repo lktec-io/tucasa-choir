@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import {
-  FiMail, FiSend, FiLogOut, FiAlertCircle, FiCheckCircle, FiX, FiClock,
+  FiMail, FiSearch, FiLogOut, FiAlertCircle, FiCheckCircle, FiX, FiClock,
   FiFileText, FiCalendar, FiBarChart2, FiChevronRight, FiShield, FiInbox,
   FiRefreshCw, FiLock, FiMusic, FiWifiOff,
 } from 'react-icons/fi';
@@ -66,15 +66,42 @@ function authMessage(err) {
     case 'auth/operation-not-allowed':
     case 'auth/unauthorized-continue-uri':
     case 'auth/unauthorized-domain':
-    case 'auth/invalid-continue-uri': return 'Email sign-in is not available on this site yet. Please contact a choir administrator.';
+    case 'auth/invalid-continue-uri': return 'Member sign-in is not switched on for this site yet. Please contact a choir administrator.';
     default: return 'Something went wrong while signing you in. Please try again.';
   }
+}
+
+/* Errors that mean the Firebase project is not set up for member sign-in
+   yet. Members get a friendly message; the technical detail tells a choir
+   administrator exactly what to change. */
+const SETUP_ISSUES = {
+  'auth/operation-not-allowed':
+    'Firebase Console → Authentication → Sign-in method → Email/Password: turn on "Email link (passwordless sign-in)".',
+  'auth/unauthorized-continue-uri':
+    `Firebase Console → Authentication → Settings → Authorized domains: add ${window.location.hostname}.`,
+  'auth/unauthorized-domain':
+    `Firebase Console → Authentication → Settings → Authorized domains: add ${window.location.hostname}.`,
+  'auth/invalid-continue-uri':
+    `Firebase Console → Authentication → Settings → Authorized domains: add ${window.location.hostname}.`,
+  'permission-denied':
+    'Publish the approved firestore.rules (Firestore Database → Rules). Members can read their own records only under those rules.',
+};
+
+function SetupDetails({ code }) {
+  if (!SETUP_ISSUES[code]) return null;
+  return (
+    <details className="ma-tech">
+      <summary>Technical details for choir administrators</summary>
+      <p><code>{code}</code></p>
+      <p>{SETUP_ISSUES[code]}</p>
+    </details>
+  );
 }
 
 // Firestore failures after sign-in
 function dataMessage(err, what) {
   switch (err?.code) {
-    case 'permission-denied': return `Access denied. Your account is not allowed to view this ${what}.`;
+    case 'permission-denied': return `Access denied. Your ${what} cannot be shown to this account. If this is your own record, the attendance portal may still be being set up; please contact a choir administrator.`;
     case 'unavailable': return 'Network connection problem. Check your internet connection and try again.';
     case 'unauthenticated': return 'Unable to verify your account. Please sign out and sign in again.';
     default: return `Your ${what} is temporarily unavailable. Please try again later.`;
@@ -114,12 +141,13 @@ function useCountdown() {
   return [left, setLeft];
 }
 
-function SignIn({ initialError = '' }) {
+function SignIn({ initialError = '', initialCode = '', notice = '' }) {
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState(initialError);
+  const [errorCode, setErrorCode] = useState(initialCode);
   const [resent, setResent] = useState(false);
   const [cooldown, setCooldown] = useCountdown();
 
@@ -129,6 +157,7 @@ function SignIn({ initialError = '' }) {
   const send = async (address) => {
     setSending(true);
     setError('');
+    setErrorCode('');
     try {
       await sendSignInLinkToEmail(auth, address, {
         url: `${window.location.origin}/attendance`,
@@ -140,6 +169,7 @@ function SignIn({ initialError = '' }) {
     } catch (err) {
       logError('send-link', err);
       setError(authMessage(err));
+      setErrorCode(err?.code || '');
       return false;
     } finally {
       setSending(false);
@@ -182,6 +212,7 @@ function SignIn({ initialError = '' }) {
           </ol>
           <p className="ma-hint">Not there? Check your Spam or Promotions folder. The link works once and expires after a short time.</p>
           {error && <div className="notice notice-error" role="alert"><FiAlertCircle /> {error}</div>}
+          <SetupDetails code={errorCode} />
           {resent && !error && <div className="notice notice-success" role="status"><FiCheckCircle /> A new link has been sent. Use the newest email.</div>}
           <div className="ma-sent-actions">
             <button type="button" className="btn btn-primary btn-block" onClick={resend} disabled={cooldown > 0 || sending}>
@@ -209,40 +240,52 @@ function SignIn({ initialError = '' }) {
           transition={{ duration: 0.25 }}
         >
           <Steps current={0} />
+          {notice && <div className="notice notice-info" role="status"><FiClock aria-hidden="true" /> {notice}</div>}
           <div>
-            <h2 className="ma-card-title">Sign in to view your attendance</h2>
+            <h2 className="ma-card-title">Find my attendance</h2>
             <p className="ma-card-text">
-              Enter the email address the choir has on file for you. We will send you a secure one-time sign-in link. No password needed.
+              Search with the email address the choir has on file for you. We will send a secure one-time link to that inbox, so only you can open your record. No password needed.
             </p>
           </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="ma-email">Email address</label>
-            <div className="form-input-wrap">
-              <FiMail className="form-input-icon" aria-hidden="true" />
+          <div className="form-group" role="search" aria-label="Find my attendance">
+            <label className="form-label" htmlFor="ma-email">Your email address</label>
+            <div className="form-input-wrap ma-search">
+              <FiSearch className="form-input-icon" aria-hidden="true" />
               <input
                 id="ma-email"
                 type="email"
-                className={`form-input with-icon${touched && (invalid || !value) ? ' is-invalid' : ''}`}
-                placeholder="you@example.com"
+                className={`form-input with-icon ma-search-input${touched && (invalid || !value) ? ' is-invalid' : ''}`}
+                placeholder="name@example.com"
                 autoComplete="email"
                 inputMode="email"
+                enterKeyHint="send"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 onBlur={() => setTouched(true)}
                 aria-invalid={touched && (invalid || !value) ? true : undefined}
-                aria-describedby={touched && (invalid || !value) ? 'ma-email-error' : undefined}
+                aria-describedby={`ma-email-hint${touched && (invalid || !value) ? ' ma-email-error' : ''}`}
               />
+              {email && (
+                <button type="button" className="ma-search-clear" aria-label="Clear email address" title="Clear"
+                  onClick={() => { setEmail(''); setTouched(false); setError(''); setErrorCode(''); document.getElementById('ma-email')?.focus(); }}>
+                  <FiX aria-hidden="true" />
+                </button>
+              )}
             </div>
+            <p id="ma-email-hint" className="ma-hint">
+              For privacy, records cannot be searched by name or member ID. Your email proves the record is yours.
+            </p>
             {touched && !value && <p id="ma-email-error" className="form-error">Please enter your email address.</p>}
             {touched && invalid && <p id="ma-email-error" className="form-error">Please enter a valid email address, like name@example.com.</p>}
           </div>
           {error && <div className="notice notice-error" role="alert"><FiAlertCircle /> {error}</div>}
+          <SetupDetails code={errorCode} />
           <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={sending}>
-            {sending ? <><span className="spinner" /> Sending link…</> : <><FiSend /> Send sign-in link</>}
+            {sending ? <><span className="spinner" /> Sending link…</> : <><FiMail /> Verify by email</>}
           </button>
-          <p className="ma-privacy"><FiShield aria-hidden="true" /> Only you can see your attendance. Your details are never shown to anyone searching the site.</p>
+          <p className="ma-privacy"><FiShield aria-hidden="true" /> Only you can see your attendance. Nothing about any member is shown until their email is verified.</p>
         </motion.form>
       )}
     </AnimatePresence>
@@ -617,7 +660,8 @@ function Assurances() {
   );
 }
 
-/* Shown until the verified portal is switched on (VITE_SECURE_ATTENDANCE).
+/* Shown only when the portal is deliberately switched off with
+   VITE_SECURE_ATTENDANCE=false (maintenance).
    No authentication or database request is made here. */
 function PortalClosed() {
   return (
@@ -627,11 +671,10 @@ function PortalClosed() {
         <div className="att-portal-card">
           <div className="ma-center">
             <div className="ma-sent-icon" aria-hidden="true"><FiCalendar /></div>
-            <h2 className="ma-card-title">Member sign-in is opening soon</h2>
+            <h2 className="ma-card-title">Attendance sign-in is temporarily unavailable</h2>
             <p className="ma-card-text">
-              Attendance records are private. Members will soon be able to sign in with the email address the
-              choir has on file and see only their own attendance. Until then, please ask a choir administrator
-              about your attendance.
+              The member attendance portal is paused for maintenance. Your records are safe and private.
+              Please try again later, or ask a choir administrator about your attendance.
             </p>
             <a href="/" className="btn btn-secondary"><FiMusic /> Browse the hymn library</a>
           </div>
@@ -642,7 +685,7 @@ function PortalClosed() {
   );
 }
 
-function Notice({ icon: Icon = FiAlertCircle, title, children, onSignOut, onRetry }) {
+function Notice({ icon: Icon = FiAlertCircle, title, children, onSignOut, onRetry, code }) {
   return (
     <div className="ma-center">
       <div className="ma-sent-icon is-alert" aria-hidden="true"><Icon /></div>
@@ -652,6 +695,7 @@ function Notice({ icon: Icon = FiAlertCircle, title, children, onSignOut, onRetr
         {onRetry && <button type="button" className="btn btn-primary" onClick={onRetry}><FiRefreshCw /> Try again</button>}
         {onSignOut && <button type="button" className="btn btn-secondary" onClick={onSignOut}><FiLogOut /> Sign out</button>}
       </div>
+      <SetupDetails code={code} />
     </div>
   );
 }
@@ -664,6 +708,10 @@ function Portal() {
     return window.localStorage.getItem(EMAIL_KEY) ? 'completing' : 'needEmail';
   });
   const [linkError, setLinkError] = useState('');
+  const [linkCode, setLinkCode] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
+  const hadUser = useRef(false);
+  const signingOut = useRef(false);
   const started = useRef(false);
   // The sign-in link is captured once so a mistyped email can be retried
   // after the address bar has been cleaned up.
@@ -675,7 +723,17 @@ function Portal() {
   const [reload, setReload] = useState(0);
   const [online, setOnline] = useState(() => navigator.onLine);
 
-  useEffect(() => onAuthStateChanged(auth, u => setUser(u || null)), []);
+  // A session that ends without the member signing out here (expired,
+  // revoked, or signed out in another tab) is explained, not silent.
+  useEffect(() => onAuthStateChanged(auth, u => {
+    if (!u && hadUser.current && !signingOut.current) {
+      setSessionNotice('Your session has ended. Please verify your email again to view your attendance.');
+    }
+    if (u) setSessionNotice('');
+    hadUser.current = Boolean(u);
+    signingOut.current = false;
+    setUser(u || null);
+  }), []);
 
   useEffect(() => {
     const on = () => setOnline(true);
@@ -691,6 +749,7 @@ function Portal() {
     started.current = true;
     setLinkState('completing');
     setLinkError('');
+    setLinkCode('');
     // Remove the one-time code from the address bar (and browser history)
     window.history.replaceState(null, '', '/attendance');
     signInWithEmailLink(auth, email, linkHref.current)
@@ -706,6 +765,7 @@ function Portal() {
         setLinkError(retryable
           ? 'That email does not match the one this link was sent to. Please enter the exact address you used.'
           : authMessage(err));
+        setLinkCode(retryable ? '' : err?.code || '');
         setLinkState(retryable ? 'needEmail' : 'none');
       });
   };
@@ -733,7 +793,7 @@ function Portal() {
       .catch(err => {
         if (cancelled) return;
         logError('member-lookup', err);
-        setMemberData({ uid: user.uid, members: [], error: dataMessage(err, 'member record') });
+        setMemberData({ uid: user.uid, members: [], error: dataMessage(err, 'member record'), code: err?.code || '' });
       });
     return () => { cancelled = true; };
   }, [user, verified, reload]);
@@ -757,7 +817,7 @@ function Portal() {
       .catch(err => {
         if (cancelled) return;
         logError('records', err);
-        setRecordData({ memberId: member.id, records: [], error: dataMessage(err, 'attendance information') });
+        setRecordData({ memberId: member.id, records: [], error: dataMessage(err, 'attendance information'), code: err?.code || '' });
       });
     return () => { cancelled = true; };
   }, [member?.id, reload]);
@@ -768,6 +828,8 @@ function Portal() {
     setChosenId(null);
     setMemberData(null);
     setRecordData(null);
+    setSessionNotice('');
+    signingOut.current = true;
     signOut(auth);
   };
 
@@ -784,7 +846,7 @@ function Portal() {
   } else if (linkState === 'needEmail') {
     body = <ConfirmEmail onConfirm={completeSignIn} error={linkError} />;
   } else if (!user) {
-    body = <SignIn initialError={linkError} />;
+    body = <SignIn initialError={linkError} initialCode={linkCode} notice={sessionNotice} />;
   } else if (!verified) {
     body = (
       <Notice icon={FiShield} title="Unable to verify your account" onSignOut={handleSignOut}>
@@ -797,7 +859,7 @@ function Portal() {
   } else if (memberData.error) {
     body = (
       <Notice icon={online ? FiAlertCircle : FiWifiOff} title={online ? 'We could not load your record' : 'You are offline'}
-        onRetry={retry} onSignOut={handleSignOut}>
+        onRetry={retry} onSignOut={handleSignOut} code={online ? memberData.code : ''}>
         {online ? memberData.error : 'Attendance needs an internet connection. Reconnect, then try again.'}
       </Notice>
     );
@@ -866,7 +928,7 @@ function Portal() {
             <div className="ma-center"><MusicLoader /><p className="ma-card-text" role="status">Loading your attendance…</p></div>
           ) : records.error ? (
             <div className="panel"><div className="panel-body">
-              <Notice icon={online ? FiAlertCircle : FiWifiOff} title={online ? 'Attendance information temporarily unavailable' : 'You are offline'} onRetry={retry}>
+              <Notice icon={online ? FiAlertCircle : FiWifiOff} title={online ? 'Attendance information temporarily unavailable' : 'You are offline'} onRetry={retry} code={online ? records.code : ''}>
                 {online ? records.error : 'Attendance needs an internet connection. Reconnect, then try again.'}
               </Notice>
             </div></div>
