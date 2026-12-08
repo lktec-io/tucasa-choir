@@ -4,12 +4,14 @@ import {
   onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink,
   signInWithEmailLink, signOut,
 } from 'firebase/auth';
-import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import {
   FiMail, FiSend, FiLogOut, FiAlertCircle, FiCheckCircle, FiX, FiClock,
   FiFileText, FiCalendar, FiBarChart2, FiChevronRight, FiShield, FiInbox,
+  FiRefreshCw, FiLock, FiMusic, FiWifiOff,
 } from 'react-icons/fi';
 import { auth, db } from '../firebase/config';
+import { SECURE_ATTENDANCE } from '../config/access';
 import { voiceKey } from '../utils/voice';
 import MusicStaff from '../components/music/MusicStaff';
 import { GoldParticles, MusicLoader } from '../components/music/effects';
@@ -47,47 +49,113 @@ function formatDate(d, opts = { weekday: 'short', month: 'short', day: 'numeric'
   return new Date(`${d}T00:00:00`).toLocaleDateString('en-US', opts);
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RESEND_SECONDS = 30;
+
 function authMessage(err) {
   switch (err?.code) {
     case 'auth/invalid-email': return 'That email address does not look right. Please check it.';
     case 'auth/missing-email': return 'Please enter your email address.';
     case 'auth/invalid-action-code':
-    case 'auth/expired-action-code': return 'This sign-in link has expired or was already used. Request a new one below.';
+    case 'auth/expired-action-code': return 'This sign-in link is invalid, has expired or was already used. Request a new one below.';
     case 'auth/invalid-credential': return 'This sign-in link was sent to a different email. Enter the email you used to request it.';
+    case 'auth/user-disabled': return 'This account has been disabled. Please contact a choir administrator.';
     case 'auth/too-many-requests':
     case 'auth/quota-exceeded': return 'Too many sign-in emails were requested. Please wait a while and try again.';
-    case 'auth/network-request-failed': return 'Network problem. Check your connection and try again.';
+    case 'auth/network-request-failed': return 'Network connection problem. Check your internet connection and try again.';
     case 'auth/operation-not-allowed':
-    case 'auth/unauthorized-continue-uri': return 'Email sign-in is not enabled for this site yet. Please contact a choir administrator.';
-    default: return 'Something went wrong. Please try again.';
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/unauthorized-domain':
+    case 'auth/invalid-continue-uri': return 'Email sign-in is not available on this site yet. Please contact a choir administrator.';
+    default: return 'Something went wrong while signing you in. Please try again.';
   }
 }
 
+// Firestore failures after sign-in
+function dataMessage(err, what) {
+  switch (err?.code) {
+    case 'permission-denied': return `Access denied. Your account is not allowed to view this ${what}.`;
+    case 'unavailable': return 'Network connection problem. Check your internet connection and try again.';
+    case 'unauthenticated': return 'Unable to verify your account. Please sign out and sign in again.';
+    default: return `Your ${what} is temporarily unavailable. Please try again later.`;
+  }
+}
+
+// Technical detail for debugging: error code and stage only. Never logs
+// emails, member data, tokens or sign-in link codes.
+function logError(stage, err) {
+  console.error(`[attendance] ${stage} failed:`, err?.code || err?.name || 'unknown-error');
+}
+
 /* ── Sign-in ───────────────────────────────────────────────────────── */
+const STEPS = ['Enter your email', 'Open the link', 'See your record'];
+
+function Steps({ current }) {
+  return (
+    <ol className="ma-steps" aria-label="How sign-in works">
+      {STEPS.map((label, i) => (
+        <li key={label} className={`ma-step${i < current ? ' done' : ''}${i === current ? ' current' : ''}`}
+          aria-current={i === current ? 'step' : undefined}>
+          <span className="ma-step-num num" aria-hidden="true">{i < current ? <FiCheckCircle /> : i + 1}</span>
+          <span className="ma-step-label">{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function useCountdown() {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const t = setTimeout(() => setLeft(n => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return [left, setLeft];
+}
+
 function SignIn({ initialError = '' }) {
   const [email, setEmail] = useState('');
+  const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState(initialError);
+  const [resent, setResent] = useState(false);
+  const [cooldown, setCooldown] = useCountdown();
 
-  const submit = async (e) => {
-    e.preventDefault();
-    const value = email.trim().toLowerCase();
-    if (!value) return;
+  const value = email.trim().toLowerCase();
+  const invalid = value !== '' && !EMAIL_RE.test(value);
+
+  const send = async (address) => {
     setSending(true);
     setError('');
     try {
-      await sendSignInLinkToEmail(auth, value, {
+      await sendSignInLinkToEmail(auth, address, {
         url: `${window.location.origin}/attendance`,
         handleCodeInApp: true,
       });
-      window.localStorage.setItem(EMAIL_KEY, value);
-      setSentTo(value);
+      window.localStorage.setItem(EMAIL_KEY, address);
+      setCooldown(RESEND_SECONDS);
+      return true;
     } catch (err) {
+      logError('send-link', err);
       setError(authMessage(err));
+      return false;
     } finally {
       setSending(false);
     }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!value || invalid) return;
+    if (await send(value)) { setSentTo(value); setResent(false); }
+  };
+
+  const resend = async () => {
+    if (cooldown > 0 || sending) return;
+    if (await send(sentTo)) setResent(true);
   };
 
   return (
@@ -101,30 +169,50 @@ function SignIn({ initialError = '' }) {
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.25 }}
         >
+          <Steps current={1} />
           <div className="ma-sent-icon" aria-hidden="true"><FiInbox /></div>
           <h2 className="ma-card-title">Check your inbox</h2>
           <p className="ma-card-text" role="status">
             If <strong>{sentTo}</strong> is saved on a choir member record, a sign-in link is on its way.
-            Open it on this device to see your attendance. It may take a minute; check spam too.
           </p>
-          <button type="button" className="btn btn-secondary btn-block" onClick={() => { setSentTo(''); setEmail(''); }}>
-            Use a different email
-          </button>
+          <ol className="ma-howto">
+            <li>Open the email from the choir. It usually arrives within a minute.</li>
+            <li>Tap <strong>Sign in</strong> in the email, on <strong>this device and browser</strong>.</li>
+            <li>Your attendance opens here automatically.</li>
+          </ol>
+          <p className="ma-hint">Not there? Check your Spam or Promotions folder. The link works once and expires after a short time.</p>
+          {error && <div className="notice notice-error" role="alert"><FiAlertCircle /> {error}</div>}
+          {resent && !error && <div className="notice notice-success" role="status"><FiCheckCircle /> A new link has been sent. Use the newest email.</div>}
+          <div className="ma-sent-actions">
+            <button type="button" className="btn btn-primary btn-block" onClick={resend} disabled={cooldown > 0 || sending}>
+              {sending
+                ? <><span className="spinner" /> Sending…</>
+                : cooldown > 0
+                  ? <><FiRefreshCw /> Resend link in <span className="num">{cooldown}s</span></>
+                  : <><FiRefreshCw /> Resend link</>}
+            </button>
+            <button type="button" className="btn btn-secondary btn-block"
+              onClick={() => { setSentTo(''); setEmail(''); setTouched(false); setError(''); }}>
+              Use a different email
+            </button>
+          </div>
         </motion.div>
       ) : (
         <motion.form
           key="form"
           className="form-stack"
           onSubmit={submit}
+          noValidate
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.25 }}
         >
+          <Steps current={0} />
           <div>
             <h2 className="ma-card-title">Sign in to view your attendance</h2>
             <p className="ma-card-text">
-              Enter the email address the choir has on file for you. We will email you a secure one-time sign-in link. No password needed.
+              Enter the email address the choir has on file for you. We will send you a secure one-time sign-in link. No password needed.
             </p>
           </div>
           <div className="form-group">
@@ -134,19 +222,25 @@ function SignIn({ initialError = '' }) {
               <input
                 id="ma-email"
                 type="email"
-                className="form-input with-icon"
+                className={`form-input with-icon${touched && (invalid || !value) ? ' is-invalid' : ''}`}
                 placeholder="you@example.com"
                 autoComplete="email"
                 inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                required
+                onBlur={() => setTouched(true)}
+                aria-invalid={touched && (invalid || !value) ? true : undefined}
+                aria-describedby={touched && (invalid || !value) ? 'ma-email-error' : undefined}
               />
             </div>
+            {touched && !value && <p id="ma-email-error" className="form-error">Please enter your email address.</p>}
+            {touched && invalid && <p id="ma-email-error" className="form-error">Please enter a valid email address, like name@example.com.</p>}
           </div>
           {error && <div className="notice notice-error" role="alert"><FiAlertCircle /> {error}</div>}
-          <button type="submit" className="btn btn-primary btn-block" disabled={sending}>
-            {sending ? <><span className="spinner" /> Sending link…</> : <><FiSend /> Email me a sign-in link</>}
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={sending}>
+            {sending ? <><span className="spinner" /> Sending link…</> : <><FiSend /> Send sign-in link</>}
           </button>
           <p className="ma-privacy"><FiShield aria-hidden="true" /> Only you can see your attendance. Your details are never shown to anyone searching the site.</p>
         </motion.form>
@@ -155,12 +249,17 @@ function SignIn({ initialError = '' }) {
   );
 }
 
-/* Opening the link on a different device: ask for the email again,
-   which Firebase checks against the link. */
-function ConfirmEmail({ onConfirm, error, busy }) {
+/* Opening the link on a different device or browser: ask for the email
+   again, which Firebase checks against the link. */
+function ConfirmEmail({ onConfirm, error }) {
   const [email, setEmail] = useState('');
+  const [touched, setTouched] = useState(false);
+  const value = email.trim().toLowerCase();
+  const invalid = !EMAIL_RE.test(value);
   return (
-    <form className="form-stack" onSubmit={e => { e.preventDefault(); onConfirm(email.trim().toLowerCase()); }}>
+    <form className="form-stack" noValidate
+      onSubmit={e => { e.preventDefault(); setTouched(true); if (!invalid) onConfirm(value); }}>
+      <Steps current={1} />
       <div>
         <h2 className="ma-card-title">Confirm your email</h2>
         <p className="ma-card-text">For your security, please re-enter the email address this sign-in link was sent to.</p>
@@ -169,14 +268,16 @@ function ConfirmEmail({ onConfirm, error, busy }) {
         <label className="form-label" htmlFor="ma-confirm">Email address</label>
         <div className="form-input-wrap">
           <FiMail className="form-input-icon" aria-hidden="true" />
-          <input id="ma-confirm" type="email" className="form-input with-icon" autoComplete="email"
-            value={email} onChange={e => setEmail(e.target.value)} required />
+          <input id="ma-confirm" type="email" className={`form-input with-icon${touched && invalid ? ' is-invalid' : ''}`}
+            autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+            value={email} onChange={e => setEmail(e.target.value)} onBlur={() => setTouched(true)}
+            aria-invalid={touched && invalid ? true : undefined}
+            aria-describedby={touched && invalid ? 'ma-confirm-error' : undefined} />
         </div>
+        {touched && invalid && <p id="ma-confirm-error" className="form-error">Please enter a valid email address.</p>}
       </div>
       {error && <div className="notice notice-error" role="alert"><FiAlertCircle /> {error}</div>}
-      <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-        {busy ? <><span className="spinner" /> Signing in…</> : 'Continue'}
-      </button>
+      <button type="submit" className="btn btn-primary btn-block btn-lg">Continue</button>
     </form>
   );
 }
@@ -298,7 +399,8 @@ function Dashboard({ records }) {
     (b.sessionDate || '').localeCompare(a.sessionDate || '') ||
     (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)), [records]);
 
-  // Same rule as the existing portal: present and late count as attended
+  // Same rules as the original portal: present and late count as attended,
+  // absent is missed, and the rate is attended out of all recorded sessions.
   const stats = useMemo(() => {
     const count = s => records.filter(r => r.status === s).length;
     const present = count('present');
@@ -337,7 +439,9 @@ function Dashboard({ records }) {
         {[
           { label: 'Sessions recorded', value: stats.total, icon: FiCalendar, tone: 'info' },
           { label: 'Attended', value: stats.attended, icon: FiCheckCircle, tone: 'success', note: stats.late ? `incl. ${stats.late} late` : null },
-          { label: 'Missed', value: stats.absent, icon: FiX, tone: 'danger', note: stats.excused ? `${stats.excused} excused not counted` : null },
+          { label: 'Late', value: stats.late, icon: FiClock, tone: 'warning' },
+          { label: 'Excused', value: stats.excused, icon: FiFileText, tone: 'info' },
+          { label: 'Missed', value: stats.absent, icon: FiX, tone: 'danger' },
           { label: 'Attendance rate', value: stats.rate, suffix: '%', icon: FiBarChart2, tone: 'success' },
         ].map(s => (
           <StaggerItem key={s.label} className="stat-card ma-stat">
@@ -470,7 +574,89 @@ function Dashboard({ records }) {
 }
 
 /* ── Page ──────────────────────────────────────────────────────────── */
-export default function MemberAttendance() {
+function Hero({ subtitle }) {
+  return (
+    <div className="att-portal-hero">
+      <GoldParticles count={12} />
+      <MusicStaff className="att-portal-staff" tone="light" notes={4} />
+      <div className="att-portal-header">
+        <p className="att-portal-eyebrow">TUCASA TIA Mbeya Choir</p>
+        <h1 className="att-portal-title">My Attendance</h1>
+        <p className="att-portal-subtitle">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+// What members can expect, shown beside the sign-in card on larger screens
+function Assurances() {
+  return (
+    <aside className="ma-assure" aria-label="About member sign-in">
+      <div className="ma-assure-item">
+        <span className="ma-assure-icon" aria-hidden="true"><FiLock /></span>
+        <div>
+          <h3>Private to you</h3>
+          <p>Only the member whose email is on file can open their attendance.</p>
+        </div>
+      </div>
+      <div className="ma-assure-item">
+        <span className="ma-assure-icon" aria-hidden="true"><FiMail /></span>
+        <div>
+          <h3>No password to remember</h3>
+          <p>Each sign-in uses a one-time link sent to your email.</p>
+        </div>
+      </div>
+      <div className="ma-assure-item">
+        <span className="ma-assure-icon" aria-hidden="true"><FiMusic /></span>
+        <div>
+          <h3>Your full record</h3>
+          <p>Sessions attended, late, excused and missed, with your monthly trend.</p>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* Shown until the verified portal is switched on (VITE_SECURE_ATTENDANCE).
+   No authentication or database request is made here. */
+function PortalClosed() {
+  return (
+    <PageTransition className="att-portal-page ma-page">
+      <Hero subtitle="Your personal attendance record, available to choir members only." />
+      <div className="ma-landing">
+        <div className="att-portal-card">
+          <div className="ma-center">
+            <div className="ma-sent-icon" aria-hidden="true"><FiCalendar /></div>
+            <h2 className="ma-card-title">Member sign-in is opening soon</h2>
+            <p className="ma-card-text">
+              Attendance records are private. Members will soon be able to sign in with the email address the
+              choir has on file and see only their own attendance. Until then, please ask a choir administrator
+              about your attendance.
+            </p>
+            <a href="/" className="btn btn-secondary"><FiMusic /> Browse the hymn library</a>
+          </div>
+        </div>
+        <Assurances />
+      </div>
+    </PageTransition>
+  );
+}
+
+function Notice({ icon: Icon = FiAlertCircle, title, children, onSignOut, onRetry }) {
+  return (
+    <div className="ma-center">
+      <div className="ma-sent-icon is-alert" aria-hidden="true"><Icon /></div>
+      <h2 className="ma-card-title">{title}</h2>
+      <p className="ma-card-text" role="alert">{children}</p>
+      <div className="ma-notice-actions">
+        {onRetry && <button type="button" className="btn btn-primary" onClick={onRetry}><FiRefreshCw /> Try again</button>}
+        {onSignOut && <button type="button" className="btn btn-secondary" onClick={onSignOut}><FiLogOut /> Sign out</button>}
+      </div>
+    </div>
+  );
+}
+
+function Portal() {
   const [user, setUser] = useState(undefined);
   // Link handling: 'none' | 'completing' | 'needEmail'
   const [linkState, setLinkState] = useState(() => {
@@ -486,10 +672,23 @@ export default function MemberAttendance() {
   const [memberData, setMemberData] = useState(null);   // { uid, members, error }
   const [chosenId, setChosenId] = useState(null);
   const [recordData, setRecordData] = useState(null);   // { memberId, records, error }
+  const [reload, setReload] = useState(0);
+  const [online, setOnline] = useState(() => navigator.onLine);
 
   useEffect(() => onAuthStateChanged(auth, u => setUser(u || null)), []);
 
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+
   const completeSignIn = (email) => {
+    // Any attempt (remembered email or typed in) stops the automatic one
+    // below from also firing, so two sign-ins never race each other.
+    started.current = true;
     setLinkState('completing');
     setLinkError('');
     // Remove the one-time code from the address bar (and browser history)
@@ -500,6 +699,7 @@ export default function MemberAttendance() {
         setLinkState('none');
       })
       .catch(err => {
+        logError('complete-link', err);
         // A remembered email that does not match is discarded
         window.localStorage.removeItem(EMAIL_KEY);
         const retryable = ['auth/invalid-email', 'auth/invalid-credential', 'auth/missing-email'].includes(err?.code);
@@ -513,13 +713,17 @@ export default function MemberAttendance() {
   // Finish a sign-in link opened on the same device (email remembered)
   useEffect(() => {
     if (linkState !== 'completing' || started.current) return;
-    started.current = true;
     completeSignIn(window.localStorage.getItem(EMAIL_KEY));
   }, [linkState]);
 
-  // Member record(s) whose saved email is the verified sign-in email
+  // Only accounts with a proven email may look up member records. The rules
+  // enforce this too; checking here gives a clear message instead of an error.
+  const verified = Boolean(user?.email && user.emailVerified);
+
+  // Member record(s) whose saved email is the verified sign-in email.
+  // Runs only after Firebase reports a signed-in, verified user.
   useEffect(() => {
-    if (!user?.email) return undefined;
+    if (!verified) return undefined;
     let cancelled = false;
     getDocs(query(collection(db, 'members'), where('email', '==', user.email.toLowerCase())))
       .then(snap => {
@@ -528,34 +732,37 @@ export default function MemberAttendance() {
       })
       .catch(err => {
         if (cancelled) return;
-        console.error('[attendance] member lookup failed', err);
-        setMemberData({ uid: user.uid, members: [], error: true });
+        logError('member-lookup', err);
+        setMemberData({ uid: user.uid, members: [], error: dataMessage(err, 'member record') });
       });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, verified, reload]);
 
-  const members = memberData?.uid === user?.uid ? memberData.members : null;
+  // Only results fetched for the current user count (both sides may be undefined)
+  const members = memberData && user && memberData.uid === user.uid ? memberData.members : null;
   const member = members
     ? (members.length === 1 ? members[0] : members.find(m => m.id === chosenId) || null)
     : null;
 
-  // That member's records only
+  // That member's records only. No orderBy: sorting happens in the browser,
+  // so the query needs no composite index and records missing a timestamp
+  // are still included.
   useEffect(() => {
     if (!member) return undefined;
     let cancelled = false;
-    getDocs(query(collection(db, 'attendanceRecords'), where('memberId', '==', member.id), orderBy('timestamp', 'desc')))
+    getDocs(query(collection(db, 'attendanceRecords'), where('memberId', '==', member.id)))
       .then(snap => {
         if (!cancelled) setRecordData({ memberId: member.id, records: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
       })
       .catch(err => {
         if (cancelled) return;
-        console.error('[attendance] records failed', err);
-        setRecordData({ memberId: member.id, records: [], error: true });
+        logError('records', err);
+        setRecordData({ memberId: member.id, records: [], error: dataMessage(err, 'attendance information') });
       });
     return () => { cancelled = true; };
-  }, [member?.id]);
+  }, [member?.id, reload]);
 
-  const records = recordData?.memberId === member?.id ? recordData : null;
+  const records = recordData && member && recordData.memberId === member.id ? recordData : null;
 
   const handleSignOut = () => {
     setChosenId(null);
@@ -564,34 +771,42 @@ export default function MemberAttendance() {
     signOut(auth);
   };
 
+  const retry = () => {
+    setMemberData(null);
+    setRecordData(null);
+    setReload(n => n + 1);
+  };
+
   /* What to show */
   let body;
   if (linkState === 'completing' || user === undefined) {
-    body = <div className="ma-center"><MusicLoader /><p className="ma-card-text">{linkState === 'completing' ? 'Signing you in…' : 'Loading…'}</p></div>;
+    body = <div className="ma-center"><MusicLoader /><p className="ma-card-text" role="status">{linkState === 'completing' ? 'Verifying your sign-in link…' : 'Loading…'}</p></div>;
   } else if (linkState === 'needEmail') {
-    body = <ConfirmEmail onConfirm={completeSignIn} error={linkError} busy={false} />;
+    body = <ConfirmEmail onConfirm={completeSignIn} error={linkError} />;
   } else if (!user) {
     body = <SignIn initialError={linkError} />;
+  } else if (!verified) {
+    body = (
+      <Notice icon={FiShield} title="Unable to verify your account" onSignOut={handleSignOut}>
+        You are signed in with an account whose email address has not been verified. Sign out, then use the
+        sign-in link sent to your email to view your attendance.
+      </Notice>
+    );
   } else if (!members) {
-    body = <div className="ma-center"><MusicLoader /><p className="ma-card-text">Finding your member record…</p></div>;
+    body = <div className="ma-center"><MusicLoader /><p className="ma-card-text" role="status">Finding your member record…</p></div>;
   } else if (memberData.error) {
     body = (
-      <div className="ma-center">
-        <div className="notice notice-error" role="alert"><FiAlertCircle /> We could not load your record. Please try again later.</div>
-        <button type="button" className="btn btn-secondary" onClick={handleSignOut}><FiLogOut /> Sign out</button>
-      </div>
+      <Notice icon={online ? FiAlertCircle : FiWifiOff} title={online ? 'We could not load your record' : 'You are offline'}
+        onRetry={retry} onSignOut={handleSignOut}>
+        {online ? memberData.error : 'Attendance needs an internet connection. Reconnect, then try again.'}
+      </Notice>
     );
   } else if (members.length === 0) {
     body = (
-      <div className="ma-center">
-        <div className="ma-sent-icon" aria-hidden="true"><FiMail /></div>
-        <h2 className="ma-card-title">No member record for this email</h2>
-        <p className="ma-card-text">
-          You are signed in as <strong>{user.email}</strong>, but no choir member record uses this address.
-          Ask a choir administrator to add it to your member details, then sign in again.
-        </p>
-        <button type="button" className="btn btn-secondary" onClick={handleSignOut}><FiLogOut /> Sign out</button>
-      </div>
+      <Notice icon={FiMail} title="No matching member record" onSignOut={handleSignOut}>
+        You are signed in as <strong>{user.email}</strong>, but no choir member record uses this address.
+        Ask a choir administrator to add it to your member details, then sign in again.
+      </Notice>
     );
   } else if (!member) {
     body = (
@@ -617,20 +832,11 @@ export default function MemberAttendance() {
 
   // Signed in with a member selected: the full dashboard replaces the card
   const showDashboard = !body && member;
+  const signInScreen = !user && linkState === 'none';
 
   return (
     <PageTransition className="att-portal-page ma-page">
-      <div className="att-portal-hero">
-        <GoldParticles count={12} />
-        <MusicStaff className="att-portal-staff" tone="light" notes={4} />
-        <div className="att-portal-header">
-          <p className="att-portal-eyebrow">TUCASA TIA Mbeya Choir</p>
-          <h1 className="att-portal-title">My Attendance</h1>
-          <p className="att-portal-subtitle">
-            {showDashboard ? 'Your personal attendance record.' : 'Sign in securely to see your personal attendance history.'}
-          </p>
-        </div>
-      </div>
+      <Hero subtitle={showDashboard ? 'Your personal attendance record.' : 'Sign in securely to see your personal attendance history.'} />
 
       {showDashboard ? (
         <div className="ma-shell">
@@ -657,18 +863,29 @@ export default function MemberAttendance() {
           </motion.div>
 
           {!records ? (
-            <div className="ma-center"><MusicLoader /><p className="ma-card-text">Loading your attendance…</p></div>
+            <div className="ma-center"><MusicLoader /><p className="ma-card-text" role="status">Loading your attendance…</p></div>
           ) : records.error ? (
-            <div className="notice notice-error" role="alert"><FiAlertCircle /> Your attendance could not be loaded. Please try again later.</div>
+            <div className="panel"><div className="panel-body">
+              <Notice icon={online ? FiAlertCircle : FiWifiOff} title={online ? 'Attendance information temporarily unavailable' : 'You are offline'} onRetry={retry}>
+                {online ? records.error : 'Attendance needs an internet connection. Reconnect, then try again.'}
+              </Notice>
+            </div></div>
           ) : records.records.length === 0 ? (
-            <div className="panel"><div className="inline-empty"><FiCalendar /><p>No attendance has been recorded for you yet.</p></div></div>
+            <div className="panel"><div className="inline-empty"><FiCalendar /><p>No attendance has been recorded for you yet. Your sessions will appear here once an administrator records them.</p></div></div>
           ) : (
             <Dashboard records={records.records} />
           )}
         </div>
       ) : (
-        <div className="att-portal-card">{body}</div>
+        <div className={`ma-landing${signInScreen ? '' : ' single'}`}>
+          <div className="att-portal-card">{body}</div>
+          {signInScreen && <Assurances />}
+        </div>
       )}
     </PageTransition>
   );
+}
+
+export default function MemberAttendance() {
+  return SECURE_ATTENDANCE ? <Portal /> : <PortalClosed />;
 }

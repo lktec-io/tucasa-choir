@@ -2,8 +2,8 @@ rules_version = '2';
 
 // TUCASA TIA Choir: Firestore security rules (proposed, NOT yet published).
 //
-// To publish: Firebase console -> Firestore Database -> Rules. Replace the
-// admin UID placeholder first (Authentication -> Users -> "User UID" column).
+// To publish: Firebase console -> Firestore Database -> Rules.
+// Admin UIDs come from Authentication -> Users -> "User UID" column.
 // Any collection not listed here becomes inaccessible.
 //
 // Tested with firestore-tests/rules.test.mjs against the Firestore emulator.
@@ -29,7 +29,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return signedIn() && request.auth.uid in [
-        'ADMIN_UID_HERE'
+        'A1JjK1SMT2e2dmkG6cq6HB2PzRQ2'
       ];
     }
 

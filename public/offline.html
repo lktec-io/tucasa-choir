@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#10203f" />
+    <title>Offline · TMC App</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px max(20px, env(safe-area-inset-left));
+        font-family: Quicksand, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #1b2236;
+        background: #fbf8f2;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        padding: 32px 24px;
+        text-align: center;
+        background: #fff;
+        border: 1px solid #e6dfd2;
+        border-radius: 7px;
+        box-shadow: 0 8px 28px rgba(16, 32, 63, 0.08);
+      }
+      img { width: 72px; height: 72px; border-radius: 7px; }
+      h1 { margin: 18px 0 8px; font-size: 1.4rem; }
+      p { color: #545c70; line-height: 1.55; }
+      .note { margin-top: 12px; font-size: 0.85rem; }
+      button {
+        margin-top: 22px;
+        min-height: 46px;
+        padding: 0 24px;
+        font: inherit;
+        font-weight: 700;
+        color: #fff;
+        background: #1e3a6e;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button:focus-visible { outline: 3px solid #c9a24a; outline-offset: 2px; }
+      @media (prefers-color-scheme: dark) {
+        body { color: #e8ebf3; background: #0f1626; }
+        .card { background: #18213a; border-color: #263252; box-shadow: none; }
+        p { color: #aab2c5; }
+        button { background: #3d66b8; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="/icons/icon-192.png" alt="TUCASA TMC logo" width="72" height="72" />
+      <h1>You are offline</h1>
+      <p>TMC App needs an internet connection to load hymns, audio, attendance and the admin area.</p>
+      <p class="note">Check your connection, then try again.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

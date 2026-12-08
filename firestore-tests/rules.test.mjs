@@ -13,12 +13,13 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, where, orderBy, serverTimestamp,
+  collection, query, where, orderBy, limit, serverTimestamp,
 } from 'firebase/firestore';
 
-const ADMIN_UID = 'test-admin-uid';
-const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8')
-  .replace('ADMIN_UID_HERE', ADMIN_UID);
+// The rules are tested exactly as they will be published (no substitution).
+// ADMIN_UID must be one of the UIDs listed in isAdmin().
+const ADMIN_UID = 'A1JjK1SMT2e2dmkG6cq6HB2PzRQ2';
+const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
 
 let env;
 
@@ -64,7 +65,7 @@ const admin = () => env.authenticatedContext(ADMIN_UID, { email: 'admin@example.
 // The exact queries the member portal (MemberAttendance.jsx) runs
 const ownMemberQuery = (db, email) => query(collection(db, 'members'), where('email', '==', email));
 const recordsQuery = (db, memberId) =>
-  query(collection(db, 'attendanceRecords'), where('memberId', '==', memberId), orderBy('timestamp', 'desc'));
+  query(collection(db, 'attendanceRecords'), where('memberId', '==', memberId));
 
 describe('1-2. Unauthenticated visitor', () => {
   test('cannot list members', () => assertFails(getDocs(collection(anon(), 'members'))));
@@ -87,6 +88,8 @@ describe('3-4. Member reading member records', () => {
 describe('5-6. Member reading attendance', () => {
   test('A can query own attendance (portal query)', () => assertSucceeds(getDocs(recordsQuery(memberA(), 'memberA'))));
   test('A can get own record by id', () => assertSucceeds(getDoc(doc(memberA(), 'attendanceRecords/recA1'))));
+  test('A can query own attendance with orderBy too', () =>
+    assertSucceeds(getDocs(query(collection(memberA(), 'attendanceRecords'), where('memberId', '==', 'memberA'), orderBy('timestamp', 'desc')))));
   test("A cannot query B's attendance by changing memberId", () => assertFails(getDocs(recordsQuery(memberA(), 'memberB'))));
   test("A cannot get B's record by id", () => assertFails(getDoc(doc(memberA(), 'attendanceRecords/recB1'))));
   test('A cannot list all attendance', () => assertFails(getDocs(collection(memberA(), 'attendanceRecords'))));
@@ -149,4 +152,59 @@ describe('9. Public library', () => {
   test('visitors cannot write hymns', () => assertFails(updateDoc(doc(anon(), 'hymns/hymn1'), { title: 'x' })));
   test('visitors cannot write tracks', () => assertFails(addDoc(collection(anon(), 'audioTracks'), { hymnId: 'hymn1' })));
   test('unlisted collections are closed', () => assertFails(getDocs(collection(admin(), 'somethingElse'))));
+});
+
+describe('More admin workflows (full Admin.jsx / AttendanceAdmin.jsx coverage)', () => {
+  before(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'members/mDel'), { name: 'Delete me', email: 'del@example.com' });
+      await setDoc(doc(db, 'attendanceSessions/sDel'), { title: 'Old', createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'attendanceRecords/rDel'), { memberId: 'memberA', sessionId: 'sDel', status: 'present', timestamp: serverTimestamp() });
+      await setDoc(doc(db, 'hymns/hDel'), { title: 'Old hymn', trackCount: 1, createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'audioTracks/tDel'), { hymnId: 'hDel', title: 'Old track' });
+    });
+  });
+
+  test('add member then set membershipId', async () => {
+    const ref = await assertSucceeds(addDoc(collection(admin(), 'members'),
+      { name: 'N', email: 'n2@example.com', createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { membershipId: 'TIA-' + ref.id.slice(0, 6).toUpperCase() }));
+  });
+  test('delete member', () => assertSucceeds(deleteDoc(doc(admin(), 'members/mDel'))));
+  test('history view: records by timestamp, limit 500', () =>
+    assertSucceeds(getDocs(query(collection(admin(), 'attendanceRecords'), orderBy('timestamp', 'desc'), limit(500)))));
+  test('delete session together with its records', async () => {
+    const snap = await assertSucceeds(getDocs(query(collection(admin(), 'attendanceRecords'), where('sessionId', '==', 'sDel'))));
+    await Promise.all(snap.docs.map(d => assertSucceeds(deleteDoc(doc(admin(), 'attendanceRecords', d.id)))));
+    await assertSucceeds(deleteDoc(doc(admin(), 'attendanceSessions/sDel')));
+  });
+  test('admin hymn list ordered by createdAt', () =>
+    assertSucceeds(getDocs(query(collection(admin(), 'hymns'), orderBy('createdAt', 'desc')))));
+  test('delete hymn together with its tracks', async () => {
+    const snap = await assertSucceeds(getDocs(query(collection(admin(), 'audioTracks'), where('hymnId', '==', 'hDel'))));
+    await Promise.all(snap.docs.map(d => assertSucceeds(deleteDoc(doc(admin(), 'audioTracks', d.id)))));
+    await assertSucceeds(deleteDoc(doc(admin(), 'hymns/hDel')));
+  });
+  test('public: home hymn list and hymn page reads', async () => {
+    await assertSucceeds(getDocs(query(collection(anon(), 'hymns'), orderBy('createdAt', 'desc'))));
+    await assertSucceeds(getDoc(doc(anon(), 'hymns/hymn1')));
+  });
+});
+
+describe('Edge cases', () => {
+  test('mixed-case stored email: portal query returns nothing, direct read denied', async () => {
+    await env.withSecurityRulesDisabled(ctx =>
+      setDoc(doc(ctx.firestore(), 'members/mCase'), { name: 'C', email: 'Case@Example.com' }));
+    const db = env.authenticatedContext('uid-c', { email: 'case@example.com', email_verified: true }).firestore();
+    const snap = await assertSucceeds(getDocs(ownMemberQuery(db, 'case@example.com')));
+    if (snap.size !== 0) throw new Error(`expected 0 documents, got ${snap.size}`);
+    await assertFails(getDoc(doc(db, 'members/mCase')));
+  });
+  test('admin list holds real UIDs only, and an unlisted UID gets no admin access', async () => {
+    if (rules.includes('ADMIN_UID_HERE')) throw new Error('placeholder admin UID still in firestore.rules');
+    const other = env.authenticatedContext('some-other-uid', { email: 'admin@example.com', email_verified: true }).firestore();
+    await assertFails(getDocs(collection(other, 'attendanceSessions')));
+    await assertFails(addDoc(collection(other, 'hymns'), { title: 'x' }));
+  });
 });

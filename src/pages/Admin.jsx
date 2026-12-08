@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import {
+  signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail,
+  setPersistence, browserLocalPersistence, browserSessionPersistence,
+} from 'firebase/auth';
 import {
   collection, addDoc, updateDoc, deleteDoc, doc,
   serverTimestamp, onSnapshot, query, orderBy, where, getDocs
@@ -16,11 +19,12 @@ import {
   FiMail, FiLock, FiX, FiHome, FiPlus,
   FiList, FiSettings, FiMusic, FiUpload, FiTrash2, FiEdit3,
   FiEye, FiHeadphones, FiBookOpen, FiAlertCircle,
-  FiChevronRight, FiCalendar
+  FiChevronRight, FiCalendar, FiFileText, FiEyeOff, FiArrowLeft,
+  FiCheckCircle, FiShield, FiUsers
 } from 'react-icons/fi';
-import { BsFilePdf } from 'react-icons/bs';
 import AdminShell from '../components/AdminShell';
 import { Loader } from '../components/Loader';
+import MusicStaff from '../components/music/MusicStaff';
 import { useConfirm } from '../hooks/useConfirm';
 import { voiceKey, voiceLetter } from '../utils/voice';
 import { isAdminUser } from '../config/access';
@@ -125,90 +129,224 @@ function UploadProgress({ progress, label }) {
 }
 
 /* ─── Auth Form ──────────────────────────────────────────────────── */
+function signInMessage(err) {
+  switch (err?.code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+    case 'auth/invalid-email': return 'Incorrect email or password. Please try again.';
+    case 'auth/too-many-requests': return 'Too many attempts. Wait a few minutes, or reset your password.';
+    case 'auth/user-disabled': return 'This account has been disabled.';
+    case 'auth/network-request-failed': return 'Network connection problem. Check your internet connection and try again.';
+    default: return 'Sign-in failed. Please try again.';
+  }
+}
+
+/* Left half of the sign-in screen (top band on phones) */
+function AuthBrand() {
+  return (
+    <div className="admin-auth-brand">
+      <MusicStaff className="admin-auth-staff" tone="light" notes={5} />
+      <div className="admin-auth-brand-inner">
+        <img className="admin-auth-brand-logo" src="/icons/icon-192.png" alt="TUCASA TMC logo" width="72" height="72" />
+        <p className="admin-auth-eyebrow">TUCASA TIA Mbeya</p>
+        <h2 className="admin-auth-brand-title">TMC Choir</h2>
+        <p className="admin-auth-brand-text">The administration space for our hymn library, voice guide tracks and choir attendance.</p>
+        <ul className="admin-auth-features">
+          <li><FiMusic aria-hidden="true" /> Hymns, sheet music and voice parts</li>
+          <li><FiUsers aria-hidden="true" /> Members and attendance sessions</li>
+          <li><FiShield aria-hidden="true" /> Authorised administrators only</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function AuthForm() {
+  const [mode, setMode] = useState('signin');          // 'signin' | 'reset'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [resetSent, setResetSent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-    } catch {
-      setError('Invalid credentials. Please try again.');
+      // Firebase's own persistence options: this device, or this tab only
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      toast.success('Signed in.');
+    } catch (err) {
+      console.error('[admin] sign-in failed:', err?.code || 'error');
+      setError(signInMessage(err));
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setResetSent(true);
+    } catch (err) {
+      console.error('[admin] password reset failed:', err?.code || 'error');
+      // Same answer for unknown accounts, so the form reveals nothing
+      if (err?.code === 'auth/user-not-found') setResetSent(true);
+      else if (err?.code === 'auth/invalid-email') setError('Please enter a valid email address.');
+      else setError(signInMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
+  const switchMode = (next) => { setMode(next); setError(''); setResetSent(false); setLoading(false); };
+
+  const emailField = (
+    <div className="form-group">
+      <label className="form-label" htmlFor="admin-email">Email address</label>
+      <div className="form-input-wrap">
+        <FiMail className="form-input-icon" aria-hidden="true" />
+        <input
+          id="admin-email"
+          type="email"
+          className="form-input with-icon"
+          placeholder="name@example.com"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          required
+          autoComplete="username"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="admin-auth-page">
-      <motion.div
-        className="admin-auth-card"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-      >
-        <div className="admin-auth-logo">
-          <img className="admin-auth-logo-img" src="/logo-96.jpg" alt="" width="52" height="52" />
-          <div>
-            <h1 className="admin-auth-title">Admin Access</h1>
-            <p className="admin-auth-subtitle">TUCASA TIA Choir — Secure Dashboard</p>
-          </div>
-        </div>
+    <div className="admin-auth-page split">
+      <AuthBrand />
+      <div className="admin-auth-panel">
+        <motion.div
+          className="admin-auth-card"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {mode === 'signin' ? (
+              <motion.form
+                key="signin"
+                className="form-stack"
+                onSubmit={handleSubmit}
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.2 }}
+              >
+                <div className="admin-auth-heading">
+                  <h1 className="admin-auth-title">Welcome back</h1>
+                  <p className="admin-auth-subtitle">Sign in to the TMC Choir admin dashboard.</p>
+                </div>
 
-        <form className="form-stack" onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="admin-email">Email Address</label>
-            <div className="form-input-wrap">
-              <FiMail className="form-input-icon" />
-              <input
-                id="admin-email"
-                type="email"
-                className="form-input with-icon"
-                placeholder="admin@tucasa.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-              />
-            </div>
-          </div>
+                {emailField}
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="admin-password">Password</label>
-            <div className="form-input-wrap">
-              <FiLock className="form-input-icon" />
-              <input
-                id="admin-password"
-                type="password"
-                className="form-input with-icon"
-                placeholder="••••••••"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </div>
-          </div>
+                <div className="form-group">
+                  <div className="admin-auth-label-row">
+                    <label className="form-label" htmlFor="admin-password">Password</label>
+                    <button type="button" className="admin-auth-link" onClick={() => switchMode('reset')}>Forgot password?</button>
+                  </div>
+                  <div className="form-input-wrap">
+                    <FiLock className="form-input-icon" aria-hidden="true" />
+                    <input
+                      id="admin-password"
+                      type={showPassword ? 'text' : 'password'}
+                      className="form-input with-icon admin-auth-password"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      required
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      className="admin-auth-eye"
+                      onClick={() => setShowPassword(v => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      aria-controls="admin-password"
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
 
-          {error && (
-            <div className="notice notice-error" role="alert">
-              <FiAlertCircle /> {error}
-            </div>
-          )}
+                <label className="admin-auth-check">
+                  <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+                  <span>Keep me signed in on this device</span>
+                </label>
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-            {loading
-              ? <><span className="spinner" /> Authenticating...</>
-              : <>Access Dashboard <FiChevronRight /></>
-            }
-          </button>
-        </form>
-      </motion.div>
+                {error && (
+                  <div className="notice notice-error" role="alert">
+                    <FiAlertCircle aria-hidden="true" /> {error}
+                  </div>
+                )}
+
+                <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={loading}>
+                  {loading
+                    ? <><span className="spinner" /> Signing in…</>
+                    : <>Sign in <FiChevronRight aria-hidden="true" /></>}
+                </button>
+              </motion.form>
+            ) : (
+              <motion.form
+                key="reset"
+                className="form-stack"
+                onSubmit={handleReset}
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 12 }}
+                transition={{ duration: 0.2 }}
+              >
+                <div className="admin-auth-heading">
+                  <h1 className="admin-auth-title">Reset your password</h1>
+                  <p className="admin-auth-subtitle">Enter your admin email and we will send you a link to choose a new password.</p>
+                </div>
+
+                {resetSent ? (
+                  <div className="notice notice-success" role="status">
+                    <FiCheckCircle aria-hidden="true" /> If an account exists for {email.trim()}, a password reset email is on its way. Check your inbox and spam folder.
+                  </div>
+                ) : (
+                  <>
+                    {emailField}
+                    {error && (
+                      <div className="notice notice-error" role="alert">
+                        <FiAlertCircle aria-hidden="true" /> {error}
+                      </div>
+                    )}
+                    <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={loading}>
+                      {loading ? <><span className="spinner" /> Sending…</> : <><FiMail aria-hidden="true" /> Send reset link</>}
+                    </button>
+                  </>
+                )}
+
+                <button type="button" className="btn btn-tertiary btn-block" onClick={() => switchMode('signin')}>
+                  <FiArrowLeft aria-hidden="true" /> Back to sign in
+                </button>
+              </motion.form>
+            )}
+          </AnimatePresence>
+        </motion.div>
+        <a href="/" className="admin-auth-back"><FiArrowLeft aria-hidden="true" /> Back to the website</a>
+      </div>
     </div>
   );
 }
@@ -345,13 +483,13 @@ function ManageHymnModal({ hymn, onClose }) {
         <div className="modal-body">
           {/* PDF Upload */}
           <div className="modal-section">
-            <p className="modal-section-label"><BsFilePdf /> Sheet Music</p>
+            <p className="modal-section-label"><FiFileText /> Sheet Music</p>
             <FileDropZone
               accept=".pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png"
               onFile={handlePdfFileSelect}
               file={pdfFile}
               onClear={() => setPdfFile(null)}
-              Icon={BsFilePdf}
+              Icon={FiFileText}
               label="Drop PDF or image here or click to browse"
               hint="PDF, JPG, PNG · max 20 MB"
             />
@@ -467,7 +605,7 @@ function DashboardView({ hymns, onNavigate }) {
   const stats = [
     { icon: <FiBookOpen />,   tone: 'info',    num: hymns.length, label: 'Total Hymns' },
     { icon: <FiHeadphones />, tone: 'success', num: totalTracks,  label: 'Audio Tracks' },
-    { icon: <BsFilePdf />,    tone: 'warning', num: withPdf,      label: 'Hymns with Sheet Music' },
+    { icon: <FiFileText />,    tone: 'warning', num: withPdf,      label: 'Hymns with Sheet Music' },
   ];
 
   return (

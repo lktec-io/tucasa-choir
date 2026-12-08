@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import {
   motion, animate, useInView, useReducedMotion, useScroll, useTransform,
 } from 'framer-motion';
@@ -84,17 +84,20 @@ export function TextReveal({ text, as: Tag = 'h1', className = '', delay = 0, ac
   return (
     <Tag className={`text-reveal ${className}`} aria-label={text}>
       {words.map((word, i) => (
-        <span key={i} className="text-reveal-word" aria-hidden="true">
-          <motion.span
-            className={`text-reveal-inner${accent.includes(word.replace(/[.,!?]/g, '')) ? ' accent' : ''}`}
-            initial={{ y: '110%', opacity: 0 }}
-            animate={{ y: '0%', opacity: 1 }}
-            transition={{ duration: 0.8, ease: EASE, delay: delay + i * stagger }}
-          >
-            {word}
-          </motion.span>
-          {i < words.length - 1 ? ' ' : ''}
-        </span>
+        // The space must sit outside the inline-block word, or browsers drop it
+        <Fragment key={i}>
+          <span className="text-reveal-word" aria-hidden="true">
+            <motion.span
+              className={`text-reveal-inner${accent.includes(word.replace(/[.,!?]/g, '')) ? ' accent' : ''}`}
+              initial={{ y: '110%', opacity: 0 }}
+              animate={{ y: '0%', opacity: 1 }}
+              transition={{ duration: 0.8, ease: EASE, delay: delay + i * stagger }}
+            >
+              {word}
+            </motion.span>
+          </span>
+          {i < words.length - 1 ? ' ' : null}
+        </Fragment>
       ))}
     </Tag>
   );

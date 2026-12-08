@@ -10,9 +10,9 @@ import Home from './pages/Home';
 import HymnDetails from './pages/HymnDetails';
 import Admin from './pages/Admin';
 import AttendanceAdmin from './pages/AttendanceAdmin';
-import AttendancePortal from './pages/AttendancePortal';
 import MemberAttendance from './pages/MemberAttendance';
-import { SECURE_ATTENDANCE } from './config/access';
+import InstallPrompt from './components/pwa/InstallPrompt';
+import OfflineNotice from './components/pwa/OfflineNotice';
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -50,6 +50,7 @@ export default function App() {
           },
         }}
       />
+      <OfflineNotice />
       <Routes>
         {/* Admin routes — no public navbar/footer */}
         <Route path="/admin" element={<Admin />} />
@@ -66,11 +67,13 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<Home />} />
                   <Route path="/hymn/:id" element={<HymnDetails />} />
-                  {/* Verified member portal once firestore.rules are live; see src/config/access.js */}
-                  <Route path="/attendance" element={SECURE_ATTENDANCE ? <MemberAttendance /> : <AttendancePortal />} />
+                  {/* Email-verified member portal. Shows a "coming soon" state
+                      until VITE_SECURE_ATTENDANCE is set; see src/config/access.js */}
+                  <Route path="/attendance" element={<MemberAttendance />} />
                 </Routes>
               </main>
               <Footer />
+              <InstallPrompt />
             </>
           }
         />
