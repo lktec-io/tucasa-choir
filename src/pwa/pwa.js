@@ -8,6 +8,46 @@ let interacted = false;
 const listeners = new Set();
 const notify = () => listeners.forEach(fn => fn());
 
+/* When the install card may appear.
+
+   "Not now" hides it for this page visit only: it is kept in memory, so a
+   refresh or a later visit offers it again. Nothing about a dismissal is
+   saved. Only a real installation is remembered (localStorage), detected
+   from the `appinstalled` event, an accepted install prompt, or the app
+   being opened in standalone mode. Dismissing is never treated as
+   installing. (Declared before the listeners below, which use it.) */
+const STORE_KEY = 'tmc.installPrompt';
+let dismissedThisVisit = false;
+
+function readStore() {
+  try { return JSON.parse(window.localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+}
+function writeStore(value) {
+  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ }
+}
+
+export function markInstalled() {
+  // Older versions also saved dismissals here; those are dropped
+  writeStore({ installed: true });
+}
+
+function clearInstalled() {
+  if (readStore().installed) writeStore({});
+}
+
+export function isMarkedInstalled() {
+  return readStore().installed === true;
+}
+
+export function dismissForThisVisit() {
+  dismissedThisVisit = true;
+  notify();
+}
+
+export function isDismissedThisVisit() {
+  return dismissedThisVisit;
+}
+
 if (typeof window !== 'undefined') {
   // Remember the first real interaction from page start, so a tap made
   // before React mounted still counts.
@@ -23,6 +63,9 @@ if (typeof window !== 'undefined') {
     // Keep the browser's own mini-infobar from appearing; our prompt asks later
     event.preventDefault();
     deferredPrompt = event;
+    // The browser offers installation only when the app is NOT installed, so
+    // an "installed" note left from an app that was later removed is cleared
+    clearInstalled();
     notify();
   });
 
@@ -31,6 +74,9 @@ if (typeof window !== 'undefined') {
     markInstalled();
     notify();
   });
+
+  // Opened as the installed app: remember it for this browser
+  if (isStandalone()) markInstalled();
 }
 
 export function subscribeInstall(fn) {
@@ -74,36 +120,6 @@ export function isIOS() {
 export function isIOSSafari() {
   const ua = window.navigator.userAgent;
   return isIOS() && /safari/i.test(ua) && !/crios|fxios|edgios|opios|gsa\/|instagram|fban|fbav/i.test(ua);
-}
-
-/* Prompt frequency: after a dismissal wait 7 days, after the second 30 days,
-   after the third never ask again. Installing stops it for good. */
-const STORE_KEY = 'tmc.installPrompt';
-const WAIT_DAYS = [7, 30];
-
-function readStore() {
-  try { return JSON.parse(window.localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
-}
-function writeStore(value) {
-  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch { /* storage unavailable */ }
-}
-
-export function markInstalled() {
-  writeStore({ ...readStore(), installed: true });
-}
-
-export function markDismissed() {
-  const s = readStore();
-  writeStore({ ...s, dismissals: (s.dismissals || 0) + 1, dismissedAt: Date.now() });
-}
-
-export function promptAllowed() {
-  const s = readStore();
-  if (s.installed) return false;
-  const n = s.dismissals || 0;
-  if (n === 0) return true;
-  if (n > WAIT_DAYS.length) return false;
-  return Date.now() - (s.dismissedAt || 0) > WAIT_DAYS[n - 1] * 86400000;
 }
 
 /* A new deploy installs a new worker, which takes over at once. The page

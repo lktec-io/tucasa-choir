@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { FileDropZone, UploadProgress } from '../components/FileDropZone';
+import FormModal, { Field } from '../components/FormModal';
+import { invalidProps } from '../utils/forms';
+import VideosView from './admin/VideosView';
+import WorkPlansView from './admin/WorkPlansView';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail,
@@ -11,7 +16,7 @@ import {
 import { auth, db } from '../firebase/config';
 import {
   uploadAudio, uploadPDF,
-  validateAudioFile, validatePDFFile, formatFileSize
+  validateAudioFile, validatePDFFile,
 } from '../services/cloudinary';
 import { toast } from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
@@ -20,7 +25,7 @@ import {
   FiList, FiSettings, FiMusic, FiUpload, FiTrash2, FiEdit3,
   FiEye, FiHeadphones, FiBookOpen, FiAlertCircle,
   FiChevronRight, FiCalendar, FiFileText, FiEyeOff, FiArrowLeft,
-  FiCheckCircle, FiShield, FiUsers, FiLogOut
+  FiCheckCircle, FiShield, FiUsers, FiLogOut, FiVideo, FiClipboard
 } from 'react-icons/fi';
 import AdminShell from '../components/AdminShell';
 import { Loader } from '../components/Loader';
@@ -62,85 +67,6 @@ function NotAdmin({ email }) {
   );
 }
 import '../styles/Admin.css';
-
-/* ─── FileDropZone ───────────────────────────────────────────────── */
-function FileDropZone({ accept, onFile, file, onClear, Icon, label, hint }) {
-  const [dragging, setDragging] = useState(false);
-  const inputRef = useRef(null);
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setDragging(false);
-    const f = e.dataTransfer.files[0];
-    if (f) onFile(f);
-  };
-
-  return (
-    <div
-      className={`file-drop-zone${dragging ? ' dragging' : ''}${file ? ' has-file' : ''}`}
-      onDragOver={e => { e.preventDefault(); setDragging(true); }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
-      onClick={() => !file && inputRef.current?.click()}
-      role="button"
-      aria-label={label}
-      tabIndex={file ? -1 : 0}
-      onKeyDown={e => {
-        if ((e.key === 'Enter' || e.key === ' ') && !file) {
-          e.preventDefault();
-          inputRef.current?.click();
-        }
-      }}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        style={{ display: 'none' }}
-        onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }}
-      />
-      {file ? (
-        <div className="file-drop-selected">
-          <div className="file-drop-file-icon"><Icon /></div>
-          <div className="file-drop-file-meta">
-            <span className="file-drop-file-name">{file.name}</span>
-            <span className="file-drop-file-size">{formatFileSize(file.size)}</span>
-          </div>
-          <button
-            className="btn btn-danger btn-icon btn-sm"
-            onClick={e => { e.stopPropagation(); onClear(); }}
-            title="Remove file"
-            aria-label="Remove file"
-            type="button"
-          >
-            <FiX />
-          </button>
-        </div>
-      ) : (
-        <div className="file-drop-empty">
-          <div className="file-drop-empty-icon"><Icon /></div>
-          <p className="file-drop-empty-label">{label}</p>
-          <p className="file-drop-empty-hint">{hint}</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ─── Upload Progress ────────────────────────────────────────────── */
-function UploadProgress({ progress, label }) {
-  return (
-    <div className="upload-progress-wrap" role="status">
-      <div className="upload-progress-header">
-        <span className="upload-progress-label">{label}</span>
-        <span className="upload-progress-pct num">{Math.round(progress)}%</span>
-      </div>
-      <div className="progress-bar-track">
-        <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
-      </div>
-    </div>
-  );
-}
 
 /* ─── Auth Form ──────────────────────────────────────────────────── */
 function signInMessage(err) {
@@ -366,6 +292,106 @@ function AuthForm() {
   );
 }
 
+/* ─── Hymn edit (modal) ──────────────────────────────────────────── */
+function HymnFormModal({ hymn, onClose }) {
+  const [title, setTitle] = useState(hymn.title || '');
+  const [description, setDescription] = useState(hymn.description || '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!title.trim()) { setError('Enter the hymn title.'); return; }
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'hymns', hymn.id), { title: title.trim(), description: description.trim(), updatedAt: serverTimestamp() });
+      toast.success('Hymn updated.');
+      onClose();
+    } catch (err) {
+      console.error('[hymns] update failed:', err?.code || 'error');
+      toast.error('Update failed. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal title="Edit hymn" subtitle={hymn.title} onClose={onClose} onSubmit={save} busy={saving}>
+      <Field id="edit-hymn-title" label="Title" required error={error}>
+        <div className="form-input-wrap">
+          <FiMusic className="form-input-icon" />
+          <input id="edit-hymn-title" className={`form-input with-icon${error ? ' is-invalid' : ''}`} value={title}
+            onChange={e => { setTitle(e.target.value); setError(''); }} {...invalidProps('edit-hymn-title', error)} />
+        </div>
+      </Field>
+      <Field id="edit-hymn-description" label="Description">
+        <textarea id="edit-hymn-description" className="form-textarea" rows={4} value={description} onChange={e => setDescription(e.target.value)} />
+      </Field>
+    </FormModal>
+  );
+}
+
+/* ─── Audio track edit (modal): rename, optionally replace the file ─ */
+function TrackFormModal({ track, onClose }) {
+  const [title, setTitle] = useState(track.title || '');
+  const [file, setFile] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [progress, setProgress] = useState(0);
+  const [saving, setSaving] = useState(false);
+
+  const pickFile = (f) => {
+    const err = validateAudioFile(f);
+    setErrors(p => ({ ...p, file: err || undefined }));
+    if (!err) setFile(f);
+  };
+
+  const save = async () => {
+    const found = {};
+    if (!title.trim()) found.title = 'Enter the track title, for example Soprano.';
+    if (file) { const err = validateAudioFile(file); if (err) found.file = err; }
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    try {
+      const update = { title: title.trim(), updatedAt: serverTimestamp() };
+      // The new file is uploaded first; the record changes only once it is stored
+      if (file) update.audioUrl = await uploadAudio(file, setProgress);
+      await updateDoc(doc(db, 'audioTracks', track.id), update);
+      toast.success(file ? 'Track updated with the new audio.' : 'Track updated.');
+      onClose();
+    } catch (err) {
+      console.error('[tracks] update failed:', err?.code || err?.message || 'error');
+      toast.error(err?.message?.startsWith('Cloudinary') ? err.message : 'Failed to update the track.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal title="Edit voice track" subtitle={track.title} onClose={onClose} onSubmit={save} busy={saving}
+      busyLabel={file ? 'Uploading…' : 'Saving…'}>
+      <Field id="edit-track-title" label="Track title" required error={errors.title} hint="Use the voice part name so the right colour and order are used.">
+        <div className="form-input-wrap">
+          <FiMusic className="form-input-icon" />
+          <input id="edit-track-title" className={`form-input with-icon${errors.title ? ' is-invalid' : ''}`} value={title}
+            onChange={e => { setTitle(e.target.value); setErrors(p => ({ ...p, title: undefined })); }} {...invalidProps('edit-track-title', errors.title)} />
+        </div>
+      </Field>
+      <div className="form-group">
+        <span className="form-label">Replace audio file (optional)</span>
+        <FileDropZone
+          accept=".mp3,.wav,.m4a,audio/*"
+          onFile={pickFile}
+          file={file}
+          onClear={() => setFile(null)}
+          Icon={FiHeadphones}
+          label="Drop a new audio file or click to browse"
+          hint="MP3, WAV, M4A · max 50 MB. Leave empty to keep the current audio."
+        />
+        {errors.file && <p className="form-error" role="alert">{errors.file}</p>}
+        {saving && file && <UploadProgress progress={progress} label="Uploading audio…" />}
+      </div>
+    </FormModal>
+  );
+}
+
 /* ─── Manage Hymn Modal ──────────────────────────────────────────── */
 function ManageHymnModal({ hymn, onClose }) {
   const [confirm, confirmDialog] = useConfirm();
@@ -378,6 +404,8 @@ function ManageHymnModal({ hymn, onClose }) {
   const [uploadingPdf, setUploadingPdf]     = useState(false);
   const [tracks, setTracks] = useState([]);
   const [deletingTrack, setDeletingTrack] = useState(null);
+  const [editingTrack, setEditingTrack] = useState(null);
+  const [removingSheet, setRemovingSheet] = useState(false);
   const [audioError, setAudioError] = useState('');
   const [pdfError, setPdfError] = useState('');
 
@@ -393,8 +421,8 @@ function ManageHymnModal({ hymn, onClose }) {
   }, [hymn.id]);
 
   useEffect(() => {
-    // A confirm dialog open on top takes Escape for itself
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onClose(); };
+    // A confirm dialog or edit form open on top takes Escape for itself
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open], .form-modal')) onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -457,6 +485,25 @@ function ManageHymnModal({ hymn, onClose }) {
     }
   };
 
+  // Removes the sheet music from this hymn (the record's fields only)
+  const handleRemoveSheet = async () => {
+    const ok = await confirm({
+      title: 'Remove the sheet music?',
+      message: `Members will no longer see sheet music for "${hymn.title}". You can upload a new file at any time.`,
+      confirmLabel: 'Remove',
+    });
+    if (!ok) return;
+    setRemovingSheet(true);
+    try {
+      await updateDoc(doc(db, 'hymns', hymn.id), { pdfUrl: null, pdfPublicId: null, pdfOriginalName: null, pdfFormat: null });
+      toast.success('Sheet music removed.');
+    } catch {
+      toast.error('Failed to remove the sheet music.');
+    } finally {
+      setRemovingSheet(false);
+    }
+  };
+
   const handleDeleteTrack = async (track) => {
     const ok = await confirm({
       title: `Delete "${track.title}"?`,
@@ -499,6 +546,22 @@ function ManageHymnModal({ hymn, onClose }) {
           {/* PDF Upload */}
           <div className="modal-section">
             <p className="modal-section-label"><FiFileText /> Sheet Music</p>
+            {hymn.pdfUrl && (
+              <div className="admin-track-item">
+                <div className="file-drop-file-icon" aria-hidden="true"><FiFileText /></div>
+                <div className="admin-track-info">
+                  <div className="admin-track-title">{hymn.pdfOriginalName || 'Current sheet music'}</div>
+                  <div className="admin-track-meta">Uploading a new file replaces it</div>
+                </div>
+                <div className="admin-track-actions">
+                  <a href={hymn.pdfUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-icon btn-sm" title="Open" aria-label="Open current sheet music"><FiEye /></a>
+                  <button type="button" className="btn btn-danger btn-icon btn-sm" onClick={handleRemoveSheet} disabled={removingSheet}
+                    title="Remove sheet music" aria-label="Remove sheet music">
+                    {removingSheet ? <span className="spinner" /> : <FiTrash2 />}
+                  </button>
+                </div>
+              </div>
+            )}
             <FileDropZone
               accept=".pdf,application/pdf,.jpg,.jpeg,.png,image/jpeg,image/png"
               onFile={handlePdfFileSelect}
@@ -591,6 +654,15 @@ function ManageHymnModal({ hymn, onClose }) {
                       </a>
                       <button
                         type="button"
+                        className="btn btn-secondary btn-icon btn-sm"
+                        onClick={() => setEditingTrack(track)}
+                        title="Edit"
+                        aria-label={`Edit ${track.title}`}
+                      >
+                        <FiEdit3 />
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-danger btn-icon btn-sm"
                         onClick={() => handleDeleteTrack(track)}
                         disabled={deletingTrack === track.id}
@@ -607,6 +679,9 @@ function ManageHymnModal({ hymn, onClose }) {
           )}
         </div>
       </motion.div>
+      <AnimatePresence>
+        {editingTrack && <TrackFormModal key={editingTrack.id} track={editingTrack} onClose={() => setEditingTrack(null)} />}
+      </AnimatePresence>
       {confirmDialog}
     </div>
   );
@@ -763,11 +838,10 @@ function AddHymnView({ onAdded }) {
 function ManageHymnsView({ hymns, highlightId }) {
   const [confirm, confirmDialog] = useConfirm();
   const [managingHymn, setManagingHymn] = useState(null);
-  const [editingId, setEditingId] = useState(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [editingHymn, setEditingHymn] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  // The modal follows the live document, so uploads and removals show at once
+  const liveManaging = managingHymn ? hymns.find(h => h.id === managingHymn.id) || managingHymn : null;
   const itemRefs = useRef({});
 
   useEffect(() => {
@@ -783,29 +857,6 @@ function ManageHymnsView({ hymns, highlightId }) {
   }, [highlightId]);
 
   const closeManageModal = useCallback(() => setManagingHymn(null), []);
-
-  const startEdit = (hymn) => {
-    setEditingId(hymn.id);
-    setEditTitle(hymn.title);
-    setEditDesc(hymn.description || '');
-  };
-
-  const saveEdit = async () => {
-    if (!editTitle.trim()) return;
-    setSaving(true);
-    try {
-      await updateDoc(doc(db, 'hymns', editingId), {
-        title: editTitle.trim(),
-        description: editDesc.trim(),
-      });
-      toast.success('Hymn updated!');
-      setEditingId(null);
-    } catch {
-      toast.error('Update failed.');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const deleteHymn = async (hymn) => {
     const ok = await confirm({
@@ -846,34 +897,9 @@ function ManageHymnsView({ hymns, highlightId }) {
                 <div
                   key={hymn.id}
                   ref={el => { if (el) itemRefs.current[hymn.id] = el; }}
-                  className={`admin-hymn-item${editingId === hymn.id ? ' editing' : ''}`}
+                  className="admin-hymn-item"
                 >
-                  {editingId === hymn.id ? (
-                    <div className="admin-hymn-edit-form">
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="edit-hymn-title">Title</label>
-                        <div className="form-input-wrap">
-                          <FiMusic className="form-input-icon" />
-                          <input id="edit-hymn-title" className="form-input with-icon" value={editTitle} onChange={e => setEditTitle(e.target.value)} />
-                        </div>
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label" htmlFor="edit-hymn-description">Description</label>
-                        <textarea id="edit-hymn-description" className="form-textarea" rows={2} value={editDesc} onChange={e => setEditDesc(e.target.value)} />
-                      </div>
-                      <div className="admin-edit-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={saveEdit}
-                          disabled={saving}
-                        >
-                          {saving ? 'Saving...' : 'Save Changes'}
-                        </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
-                      </div>
-                    </div>
-                  ) : (
+                  {(
                     <>
                       <div className="admin-hymn-item-icon"><FiMusic /></div>
                       <div className="admin-hymn-item-info">
@@ -895,7 +921,7 @@ function ManageHymnsView({ hymns, highlightId }) {
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => startEdit(hymn)}
+                          onClick={() => setEditingHymn(hymn)}
                           title="Edit"
                         >
                           <FiEdit3 /> Edit
@@ -921,9 +947,12 @@ function ManageHymnsView({ hymns, highlightId }) {
       </div>
 
       <AnimatePresence>
-        {managingHymn && (
-          <ManageHymnModal hymn={managingHymn} onClose={closeManageModal} />
+        {liveManaging && (
+          <ManageHymnModal hymn={liveManaging} onClose={closeManageModal} />
         )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {editingHymn && <HymnFormModal key={editingHymn.id} hymn={editingHymn} onClose={() => setEditingHymn(null)} />}
       </AnimatePresence>
       {confirmDialog}
     </>
@@ -955,13 +984,16 @@ const NAV = [
   { key: 'dashboard', icon: <FiHome />,     label: 'Dashboard' },
   { key: 'add',       icon: <FiPlus />,     label: 'Add Hymn' },
   { key: 'manage',    icon: <FiList />,     label: 'Manage Hymns' },
+  { key: 'videos',    icon: <FiVideo />,    label: 'Teaching Videos' },
+  { key: 'workplans', icon: <FiClipboard />, label: 'Work Plans' },
   { key: 'settings',  icon: <FiSettings />, label: 'Settings' },
 ];
 
 /* ─── Main Admin Page ────────────────────────────────────────────── */
 const TITLE_MAP = {
   dashboard: 'Dashboard', add: 'Add Hymn',
-  manage: 'Manage Hymns', settings: 'Settings',
+  manage: 'Manage Hymns', videos: 'Teaching Videos',
+  workplans: 'Work Plans · Mipango Kazi', settings: 'Settings',
 };
 
 export default function Admin() {
@@ -1014,6 +1046,8 @@ export default function Admin() {
           {activeView === 'dashboard' && <DashboardView hymns={hymns} onNavigate={navigateTo} />}
           {activeView === 'add'       && <AddHymnView onAdded={() => navigateTo('manage')} />}
           {activeView === 'manage'    && <ManageHymnsView hymns={hymns} highlightId={highlightHymnId} />}
+          {activeView === 'videos'    && <VideosView user={user} />}
+          {activeView === 'workplans' && <WorkPlansView user={user} />}
           {activeView === 'settings'  && <SettingsView user={user} />}
         </motion.div>
       </AnimatePresence>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -18,9 +18,11 @@ import {
   FiEdit3, FiTrash2, FiPlus, FiSearch,
   FiDownload, FiShare2, FiChevronLeft, FiChevronRight,
   FiArrowLeft, FiFileText, FiBarChart2,
-  FiCopy, FiCheckCircle, FiUser, FiPhone, FiMail
+  FiCopy, FiCheckCircle, FiUser, FiPhone, FiMail, FiLock
 } from 'react-icons/fi';
 import AdminShell from '../components/AdminShell';
+import FormModal, { Field } from '../components/FormModal';
+import { invalidProps } from '../utils/forms';
 import { Loader } from '../components/Loader';
 import { useConfirm } from '../hooks/useConfirm';
 import { voiceKey } from '../utils/voice';
@@ -129,60 +131,123 @@ function AttDashboard({ members, sessions, onOpenSession, onNavigate }) {
   );
 }
 
+/* ── Member form (modal) ────────────────────────────────────────────── */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMPTY_MEMBER = { name: '', gender: '', voicePart: '', phone: '', email: '' };
+
+function validateMember(f) {
+  const e = {};
+  if (!f.name.trim()) e.name = 'Enter the member’s full name.';
+  else if (f.name.trim().length < 2) e.name = 'The name is too short.';
+  if (!f.gender) e.gender = 'Select a gender.';
+  if (!f.voicePart) e.voicePart = 'Select a voice part.';
+  if (f.phone.trim() && !/^[+\d][\d\s-]{6,}$/.test(f.phone.trim())) e.phone = 'Enter a valid phone number, like +255 712 345 678.';
+  if (f.email.trim() && !EMAIL_RE.test(f.email.trim())) e.email = 'Enter a valid email address.';
+  return e;
+}
+
+// member: null to add, or the member being edited
+function MemberFormModal({ member, onClose }) {
+  const [form, setForm] = useState(() => member
+    ? { name: member.name || '', gender: member.gender || '', voicePart: member.voicePart || '', phone: member.phone || '', email: member.email || '' }
+    : EMPTY_MEMBER);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const set = k => e => { setForm(p => ({ ...p, [k]: e.target.value })); setErrors(p => ({ ...p, [k]: undefined })); };
+
+  const save = async () => {
+    const found = validateMember(form);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    const data = {
+      name: form.name.trim().replace(/\s+/g, ' '),
+      gender: form.gender,
+      voicePart: form.voicePart,
+      phone: form.phone.trim(),
+      email: form.email.trim().toLowerCase(),
+    };
+    try {
+      if (member) {
+        // Updates this member only; attendance history keeps its own record ids
+        await updateDoc(doc(db, 'members', member.id), { ...data, updatedAt: serverTimestamp() });
+        toast.success('Member updated.');
+      } else {
+        const ref = await addDoc(collection(db, 'members'), { ...data, createdAt: serverTimestamp() });
+        await updateDoc(ref, { membershipId: 'TIA-' + ref.id.slice(0, 6).toUpperCase() });
+        toast.success('Member added.');
+      }
+      onClose();
+    } catch (err) {
+      console.error('[members] save failed:', err?.code || 'error');
+      toast.error(err?.code === 'permission-denied' ? 'You do not have permission to save members.' : 'Failed to save member. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal
+      title={member ? `Edit ${member.name}` : 'Add new member'}
+      subtitle={member ? (member.membershipId ? `Member ID ${member.membershipId}` : 'Update member details') : 'Add a singer to the choir list'}
+      onClose={onClose}
+      onSubmit={save}
+      busy={saving}
+      submitLabel={member ? 'Save changes' : 'Add member'}
+      submitIcon={member ? <FiCheck /> : <FiPlus />}
+    >
+      <Field id="member-name" label="Full name" required error={errors.name}>
+        <div className="form-input-wrap">
+          <FiUser className="form-input-icon" />
+          <input id="member-name" className={`form-input with-icon${errors.name ? ' is-invalid' : ''}`} placeholder="e.g. John Doe"
+            autoComplete="off" value={form.name} onChange={set('name')} {...invalidProps('member-name', errors.name)} />
+        </div>
+      </Field>
+      <div className="form-row">
+        <Field id="member-gender" label="Gender" required error={errors.gender}>
+          <select id="member-gender" className={`form-select${errors.gender ? ' is-invalid' : ''}`} value={form.gender} onChange={set('gender')} {...invalidProps('member-gender', errors.gender)}>
+            <option value="">Select gender</option>
+            {GENDERS.map(g => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </Field>
+        <Field id="member-voice" label="Voice part" required error={errors.voicePart}>
+          <select id="member-voice" className={`form-select${errors.voicePart ? ' is-invalid' : ''}`} value={form.voicePart} onChange={set('voicePart')} {...invalidProps('member-voice', errors.voicePart)}>
+            <option value="">Select voice part</option>
+            {VOICE_PARTS.map(v => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="form-row">
+        <Field id="member-phone" label="Phone (optional)" error={errors.phone}>
+          <div className="form-input-wrap">
+            <FiPhone className="form-input-icon" />
+            <input id="member-phone" type="tel" className={`form-input with-icon${errors.phone ? ' is-invalid' : ''}`} placeholder="+255..."
+              value={form.phone} onChange={set('phone')} {...invalidProps('member-phone', errors.phone)} />
+          </div>
+        </Field>
+        <Field id="member-email" label="Email (optional)" error={errors.email}>
+          <div className="form-input-wrap">
+            <FiMail className="form-input-icon" />
+            <input id="member-email" type="email" className={`form-input with-icon${errors.email ? ' is-invalid' : ''}`} placeholder="member@email.com"
+              autoCapitalize="none" spellCheck={false} value={form.email} onChange={set('email')} {...invalidProps('member-email', errors.email)} />
+          </div>
+        </Field>
+      </div>
+      <p className="form-hint"><FiLock aria-hidden="true" /> Phone and email are private: they are never shown on the public website.</p>
+    </FormModal>
+  );
+}
+
 /* ── MembersView ────────────────────────────────────────────────────── */
 function MembersView({ members }) {
   const [confirm, confirmDialog] = useConfirm();
   const [search, setSearch]       = useState('');
-  const [showForm, setShowForm]   = useState(false);
-  const [editMember, setEditMember] = useState(null);
-  const [saving, setSaving]       = useState(false);
+  // undefined: closed, null: adding, member: editing
+  const [editing, setEditing]     = useState(undefined);
   const [deleting, setDeleting]   = useState(null);
 
-  const [form, setForm] = useState({ name: '', gender: '', voicePart: '', phone: '', email: '' });
-  const set = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
-
-  const openAdd = () => { setForm({ name: '', gender: '', voicePart: '', phone: '', email: '' }); setEditMember(null); setShowForm(true); };
-  const openEdit = m => { setForm({ name: m.name, gender: m.gender, voicePart: m.voicePart, phone: m.phone || '', email: m.email || '' }); setEditMember(m); setShowForm(true); };
-
-  const handleSave = async e => {
-    e.preventDefault();
-    if (!form.name.trim() || !form.voicePart || !form.gender) {
-      toast.error('Name, gender and voice part are required.');
-      return;
-    }
-    setSaving(true);
-    try {
-      if (editMember) {
-        await updateDoc(doc(db, 'members', editMember.id), {
-          name: form.name.trim(),
-          gender: form.gender,
-          voicePart: form.voicePart,
-          phone: form.phone.trim(),
-          // lower-cased so it matches the sign-in email used by the member portal
-          email: form.email.trim().toLowerCase(),
-        });
-        toast.success('Member updated.');
-      } else {
-        const ref = await addDoc(collection(db, 'members'), {
-          name: form.name.trim(),
-          gender: form.gender,
-          voicePart: form.voicePart,
-          phone: form.phone.trim(),
-          // lower-cased so it matches the sign-in email used by the member portal
-          email: form.email.trim().toLowerCase(),
-          createdAt: serverTimestamp(),
-        });
-        const membershipId = 'TIA-' + ref.id.slice(0, 6).toUpperCase();
-        await updateDoc(ref, { membershipId });
-        toast.success('Member added.');
-      }
-      setShowForm(false);
-    } catch {
-      toast.error('Failed to save member.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const openAdd = () => setEditing(null);
+  const openEdit = m => setEditing(m);
+  const closeForm = () => setEditing(undefined);
 
   const handleDelete = async m => {
     const ok = await confirm({
@@ -227,65 +292,8 @@ function MembersView({ members }) {
       </div>
 
       <AnimatePresence>
-        {showForm && (
-          <motion.div
-            className="att-inline-form"
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-          >
-            <div className="att-inline-form-title">
-              <span>{editMember ? 'Edit Member' : 'Add New Member'}</span>
-              <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => setShowForm(false)} aria-label="Close form"><FiX /></button>
-            </div>
-            <form onSubmit={handleSave}>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="member-name">Full Name *</label>
-                  <div className="form-input-wrap">
-                    <FiUser className="form-input-icon" />
-                    <input id="member-name" className="form-input with-icon" placeholder="e.g. John Doe" value={form.name} onChange={set('name')} required />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="member-gender">Gender *</label>
-                  <select id="member-gender" className="form-select" value={form.gender} onChange={set('gender')} required>
-                    <option value="">Select gender</option>
-                    {GENDERS.map(g => <option key={g} value={g}>{g}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="member-voice">Voice Part *</label>
-                  <select id="member-voice" className="form-select" value={form.voicePart} onChange={set('voicePart')} required>
-                    <option value="">Select voice part</option>
-                    {VOICE_PARTS.map(v => <option key={v} value={v}>{v}</option>)}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="member-phone">Phone (optional)</label>
-                  <div className="form-input-wrap">
-                    <FiPhone className="form-input-icon" />
-                    <input id="member-phone" className="form-input with-icon" placeholder="+255..." value={form.phone} onChange={set('phone')} />
-                  </div>
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="member-email">Email (optional)</label>
-                <div className="form-input-wrap">
-                  <FiMail className="form-input-icon" />
-                  <input id="member-email" type="email" className="form-input with-icon" placeholder="member@email.com" value={form.email} onChange={set('email')} />
-                </div>
-              </div>
-              <div className="form-actions">
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? <><span className="spinner" /> Saving...</> : <><FiCheck /> {editMember ? 'Save Changes' : 'Add Member'}</>}
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-              </div>
-            </form>
-          </motion.div>
+        {editing !== undefined && (
+          <MemberFormModal key={editing?.id || 'new'} member={editing} onClose={closeForm} />
         )}
       </AnimatePresence>
 
@@ -335,40 +343,99 @@ function MembersView({ members }) {
   );
 }
 
-/* ── SessionsView ───────────────────────────────────────────────────── */
-function SessionsView({ sessions, onOpenSession }) {
-  const [confirm, confirmDialog] = useConfirm();
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving]     = useState(false);
-  const [deleting, setDeleting] = useState(null);
-  const [form, setForm] = useState({ title: '', type: '', date: today(), time: '', description: '' });
-  const set = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
+/* ── Session form (modal) ───────────────────────────────────────────── */
+function validateSession(f) {
+  const e = {};
+  if (!f.title.trim()) e.title = 'Enter a session title.';
+  if (!f.type) e.type = 'Select a session type.';
+  if (!f.date) e.date = 'Choose the session date.';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) e.date = 'Enter a valid date.';
+  return e;
+}
 
-  const handleCreate = async e => {
-    e.preventDefault();
-    if (!form.title.trim() || !form.type || !form.date) {
-      toast.error('Title, type and date are required.');
-      return;
-    }
+// session: null to create, or the session being edited
+function SessionFormModal({ session, onClose }) {
+  const [form, setForm] = useState(() => session
+    ? { title: session.title || '', type: session.type || '', date: session.date || today(), time: session.time || '', description: session.description || '' }
+    : { title: '', type: '', date: today(), time: '', description: '' });
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const set = k => e => { setForm(p => ({ ...p, [k]: e.target.value })); setErrors(p => ({ ...p, [k]: undefined })); };
+  // Older sessions may carry a type that is no longer in the list
+  const types = session?.type && !SESSION_TYPES.includes(session.type) ? [session.type, ...SESSION_TYPES] : SESSION_TYPES;
+
+  const save = async () => {
+    const found = validateSession(form);
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setSaving(true);
+    const data = {
+      title: form.title.trim(),
+      type: form.type,
+      date: form.date,
+      time: form.time,
+      description: form.description.trim(),
+    };
     try {
-      await addDoc(collection(db, 'attendanceSessions'), {
-        title: form.title.trim(),
-        type: form.type,
-        date: form.date,
-        time: form.time,
-        description: form.description.trim(),
-        createdAt: serverTimestamp(),
-      });
-      toast.success('Session created!');
-      setForm({ title: '', type: '', date: today(), time: '', description: '' });
-      setShowForm(false);
-    } catch {
-      toast.error('Failed to create session.');
-    } finally {
+      if (session) {
+        // The same document is updated: its attendance records stay attached
+        await updateDoc(doc(db, 'attendanceSessions', session.id), { ...data, updatedAt: serverTimestamp() });
+        toast.success('Session updated.');
+      } else {
+        await addDoc(collection(db, 'attendanceSessions'), { ...data, createdAt: serverTimestamp() });
+        toast.success('Session created.');
+      }
+      onClose();
+    } catch (err) {
+      console.error('[sessions] save failed:', err?.code || 'error');
+      toast.error('Failed to save the session. Please try again.');
       setSaving(false);
     }
   };
+
+  return (
+    <FormModal
+      title={session ? 'Edit session' : 'Create attendance session'}
+      subtitle={session ? session.title : 'Choir practice, service or meeting'}
+      onClose={onClose}
+      onSubmit={save}
+      busy={saving}
+      submitLabel={session ? 'Save changes' : 'Create session'}
+      submitIcon={session ? <FiCheck /> : <FiPlus />}
+    >
+      <div className="form-row">
+        <Field id="session-title" label="Session title" required error={errors.title}>
+          <input id="session-title" className={`form-input${errors.title ? ' is-invalid' : ''}`} placeholder="e.g. Sunday Rehearsal"
+            value={form.title} onChange={set('title')} {...invalidProps('session-title', errors.title)} />
+        </Field>
+        <Field id="session-type" label="Session type" required error={errors.type}>
+          <select id="session-type" className={`form-select${errors.type ? ' is-invalid' : ''}`} value={form.type} onChange={set('type')} {...invalidProps('session-type', errors.type)}>
+            <option value="">Select type</option>
+            {types.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="form-row">
+        <Field id="session-date" label="Date" required error={errors.date}>
+          <input id="session-date" type="date" className={`form-input num${errors.date ? ' is-invalid' : ''}`} value={form.date} onChange={set('date')} {...invalidProps('session-date', errors.date)} />
+        </Field>
+        <Field id="session-time" label="Time">
+          <input id="session-time" type="time" className="form-input num" value={form.time} onChange={set('time')} />
+        </Field>
+      </div>
+      <Field id="session-description" label="Description (optional)">
+        <textarea id="session-description" className="form-textarea" placeholder="Notes about this session..." value={form.description} onChange={set('description')} rows={3} />
+      </Field>
+    </FormModal>
+  );
+}
+
+/* ── SessionsView ───────────────────────────────────────────────────── */
+function SessionsView({ sessions, onOpenSession }) {
+  const [confirm, confirmDialog] = useConfirm();
+  // undefined: closed, null: creating, session: editing
+  const [editing, setEditing]   = useState(undefined);
+  const [deleting, setDeleting] = useState(null);
 
   const handleDelete = async s => {
     const ok = await confirm({
@@ -393,59 +460,14 @@ function SessionsView({ sessions, onOpenSession }) {
   return (
     <>
       <div className="att-toolbar att-toolbar-end">
-        <button type="button" className="btn btn-primary" onClick={() => setShowForm(v => !v)}>
+        <button type="button" className="btn btn-primary" onClick={() => setEditing(null)}>
           <FiPlus /> New Session
         </button>
       </div>
 
       <AnimatePresence>
-        {showForm && (
-          <motion.div
-            className="att-inline-form"
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-          >
-            <div className="att-inline-form-title">
-              <span>Create Attendance Session</span>
-              <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => setShowForm(false)} aria-label="Close form"><FiX /></button>
-            </div>
-            <form onSubmit={handleCreate}>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="session-title">Session Title *</label>
-                  <input id="session-title" className="form-input" placeholder="e.g. Sunday Rehearsal" value={form.title} onChange={set('title')} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="session-type">Session Type *</label>
-                  <select id="session-type" className="form-select" value={form.type} onChange={set('type')} required>
-                    <option value="">Select type</option>
-                    {SESSION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="session-date">Date *</label>
-                  <input id="session-date" type="date" className="form-input num" value={form.date} onChange={set('date')} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="session-time">Time</label>
-                  <input id="session-time" type="time" className="form-input num" value={form.time} onChange={set('time')} />
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="session-description">Description (optional)</label>
-                <textarea id="session-description" className="form-textarea" placeholder="Notes about this session..." value={form.description} onChange={set('description')} rows={2} />
-              </div>
-              <div className="form-actions">
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? <><span className="spinner" /> Creating...</> : <><FiPlus /> Create Session</>}
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-              </div>
-            </form>
-          </motion.div>
+        {editing !== undefined && (
+          <SessionFormModal key={editing?.id || 'new'} session={editing} onClose={() => setEditing(undefined)} />
         )}
       </AnimatePresence>
 
@@ -457,6 +479,16 @@ function SessionsView({ sessions, onOpenSession }) {
             <div key={s.id} className="att-session-card">
               <div className="att-session-card-header">
                 <span className="badge"><FiCalendar />{s.type}</span>
+                <span className="att-session-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm att-session-edit"
+                  onClick={() => setEditing(s)}
+                  title="Edit session"
+                  aria-label={`Edit session ${s.title}`}
+                >
+                  <FiEdit3 />
+                </button>
                 <button
                   type="button"
                   className="btn btn-danger btn-icon btn-sm att-session-delete"
@@ -467,6 +499,7 @@ function SessionsView({ sessions, onOpenSession }) {
                 >
                   {deleting === s.id ? <span className="spinner" /> : <FiTrash2 />}
                 </button>
+                </span>
               </div>
               <button type="button" className="att-session-title" onClick={() => onOpenSession(s)}>
                 {s.title}
@@ -495,6 +528,8 @@ function RecordAttendance({ session, members, onBack }) {
   const [search, setSearch]     = useState('');
   const [filterVoice, setFilterVoice] = useState('');
   const [loaded, setLoaded]     = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [editingSession, setEditingSession] = useState(false);
 
   useEffect(() => {
     const q = query(collection(db, 'attendanceRecords'), where('sessionId', '==', session.id));
@@ -502,6 +537,10 @@ function RecordAttendance({ session, members, onBack }) {
       const map = {};
       snap.docs.forEach(d => { map[d.data().memberId] = { id: d.id, status: d.data().status }; });
       setRecords(map);
+      setLoaded(true);
+    }).catch(err => {
+      console.error('[record] load failed:', err?.code || 'error');
+      setLoadError(true);
       setLoaded(true);
     });
   }, [session.id]);
@@ -577,10 +616,18 @@ function RecordAttendance({ session, members, onBack }) {
               {session.type} · <span className="num">{formatDate(session.date)}{session.time ? ` · ${session.time}` : ''}</span>
             </div>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => markAll('present')}>
-            <FiCheck /> All Present
-          </button>
+          <div className="att-record-head-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingSession(true)}>
+              <FiEdit3 /> Edit session
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => markAll('present')} disabled={!loaded || loadError}>
+              <FiCheck /> All Present
+            </button>
+          </div>
         </div>
+        <AnimatePresence>
+          {editingSession && <SessionFormModal session={session} onClose={() => setEditingSession(false)} />}
+        </AnimatePresence>
         <div className="panel-body">
           <div className="att-summary-bar">
             <span className="att-summary-chip present"><span className="dot"/><span className="num">{summary.present}</span> Present</span>
@@ -609,6 +656,8 @@ function RecordAttendance({ session, members, onBack }) {
 
           {!loaded ? (
             <Loader text="Loading records..." />
+          ) : loadError ? (
+            <div className="notice notice-error" role="alert"><FiX /> Could not load this session’s records. Go back and open it again.</div>
           ) : filtered.length === 0 ? (
             <div className="inline-empty"><FiUsers /><p>No members found.</p></div>
           ) : (
@@ -661,8 +710,53 @@ function RecordAttendance({ session, members, onBack }) {
   );
 }
 
+/* ── Record edit (modal) ────────────────────────────────────────────── */
+function RecordFormModal({ record, memberName, sessionLabel, onClose }) {
+  const [status, setStatus] = useState(record.status || '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!STATUSES.includes(status)) { setError('Choose a status.'); return; }
+    if (status === record.status) { onClose(); return; }
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'attendanceRecords', record.id), { status, timestamp: serverTimestamp() });
+      toast.success('Attendance updated.');
+      onClose();
+    } catch (err) {
+      console.error('[history] update failed:', err?.code || 'error');
+      toast.error('Failed to update the record. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal title="Edit attendance" subtitle={`${memberName} · ${sessionLabel}`} onClose={onClose} onSubmit={save} busy={saving}>
+      <fieldset className="record-status-field">
+        <legend className="form-label">Status</legend>
+        <div className="record-status-options">
+          {STATUSES.map(s => {
+            const Icon = STATUS_ICONS[s];
+            return (
+              <label key={s} className={`record-status-option ${s}${status === s ? ' selected' : ''}`}>
+                <input type="radio" name="record-status" value={s} checked={status === s} onChange={() => { setStatus(s); setError(''); }} />
+                <Icon aria-hidden="true" /> {statusLabel(s)}
+              </label>
+            );
+          })}
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </fieldset>
+    </FormModal>
+  );
+}
+
 /* ── HistoryView ────────────────────────────────────────────────────── */
 function HistoryView({ members, sessions }) {
+  const [confirm, confirmDialog] = useConfirm();
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [records, setRecords]     = useState([]);
   const [loading, setLoading]     = useState(true);
   const [filterMember, setFilterMember] = useState('');
@@ -682,15 +776,53 @@ function HistoryView({ members, sessions }) {
     const unsub = onSnapshot(q, snap => {
       setRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
+    }, err => {
+      console.error('[history] load failed:', err?.code || 'error');
+      setLoading(false);
     });
     return unsub;
   }, []);
 
+  // Current names from the member and session documents, so an edited
+  // member or session shows its new name here without rewriting old records
+  const memberById = useMemo(() => new Map(members.map(m => [m.id, m])), [members]);
+  const sessionById = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
+  const view = r => {
+    const m = memberById.get(r.memberId);
+    const s = sessionById.get(r.sessionId);
+    return {
+      memberName: m?.name || r.memberName || '—',
+      voicePart: m?.voicePart || r.memberVoicePart || '',
+      sessionTitle: s?.title || r.sessionTitle || '—',
+      sessionDate: s?.date || r.sessionDate || '',
+    };
+  };
+
+  const deleteRecord = async (r) => {
+    const v = view(r);
+    const ok = await confirm({
+      title: 'Delete this attendance record?',
+      message: `${v.memberName} · ${v.sessionTitle}. The member will show as unmarked for this session. This cannot be undone.`,
+    });
+    if (!ok) return;
+    setDeletingId(r.id);
+    try {
+      await deleteDoc(doc(db, 'attendanceRecords', r.id));
+      toast.success('Record deleted.');
+    } catch (err) {
+      console.error('[history] delete failed:', err?.code || 'error');
+      toast.error('Failed to delete the record.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const filtered = records.filter(r => {
+    const v = view(r);
     if (filterMember && r.memberId !== filterMember) return false;
-    if (filterVoice  && r.memberVoicePart !== filterVoice) return false;
+    if (filterVoice  && v.voicePart !== filterVoice) return false;
     if (filterStatus && r.status !== filterStatus) return false;
-    if (filterDate   && r.sessionDate !== filterDate) return false;
+    if (filterDate   && v.sessionDate !== filterDate) return false;
     return true;
   });
 
@@ -749,18 +881,32 @@ function HistoryView({ members, sessions }) {
                       <th>Session</th>
                       <th>Date</th>
                       <th>Status</th>
+                      <th><span className="visually-hidden">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paged.map(r => (
-                      <tr key={r.id}>
-                        <td data-label="Member" className="cell-strong">{r.memberName || '—'}</td>
-                        <td data-label="Voice Part"><span className={`voice-badge ${voiceKey(r.memberVoicePart || '')}`}>{r.memberVoicePart || '—'}</span></td>
-                        <td data-label="Session">{r.sessionTitle || '—'}</td>
-                        <td data-label="Date" className="cell-date">{r.sessionDate ? formatDate(r.sessionDate) : '—'}</td>
-                        <td data-label="Status"><span className={`status-badge ${r.status}`}>{statusLabel(r.status)}</span></td>
-                      </tr>
-                    ))}
+                    {paged.map(r => {
+                      const v = view(r);
+                      return (
+                        <tr key={r.id}>
+                          <td data-label="Member" className="cell-strong">{v.memberName}</td>
+                          <td data-label="Voice Part"><span className={`voice-badge ${voiceKey(v.voicePart)}`}>{v.voicePart || '—'}</span></td>
+                          <td data-label="Session">{v.sessionTitle}</td>
+                          <td data-label="Date" className="cell-date">{v.sessionDate ? formatDate(v.sessionDate) : '—'}</td>
+                          <td data-label="Status"><span className={`status-badge ${r.status}`}>{statusLabel(r.status)}</span></td>
+                          <td data-label="Actions" className="cell-actions">
+                            <div className="table-actions">
+                              <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => setEditingRecord(r)}
+                                title="Edit" aria-label={`Edit ${v.memberName}, ${v.sessionTitle}`}><FiEdit3 /></button>
+                              <button type="button" className="btn btn-danger btn-icon btn-sm" onClick={() => deleteRecord(r)} disabled={deletingId === r.id}
+                                title="Delete" aria-label={`Delete ${v.memberName}, ${v.sessionTitle}`}>
+                                {deletingId === r.id ? <span className="spinner" /> : <FiTrash2 />}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -779,6 +925,21 @@ function HistoryView({ members, sessions }) {
           )}
         </div>
       </div>
+      <AnimatePresence>
+        {editingRecord && (() => {
+          const v = view(editingRecord);
+          return (
+            <RecordFormModal
+              key={editingRecord.id}
+              record={editingRecord}
+              memberName={v.memberName}
+              sessionLabel={`${v.sessionTitle}${v.sessionDate ? ` · ${formatDate(v.sessionDate)}` : ''}`}
+              onClose={() => setEditingRecord(null)}
+            />
+          );
+        })()}
+      </AnimatePresence>
+      {confirmDialog}
     </>
   );
 }
@@ -1030,8 +1191,13 @@ export default function AttendanceAdmin() {
 
   const handleLogout = () => { signOut(auth); toast.success('Signed out.'); navigate('/admin'); };
 
-  const currentTitle = activeView === 'record' && selectedSession
-    ? selectedSession.title
+  // The open session as it is now in Firestore, so an edit shows at once
+  const liveSession = selectedSession
+    ? sessions.find(s => s.id === selectedSession.id) || selectedSession
+    : null;
+
+  const currentTitle = activeView === 'record' && liveSession
+    ? liveSession.title
     : (TITLE_MAP[activeView] || 'Attendance');
 
   return (
@@ -1065,9 +1231,9 @@ export default function AttendanceAdmin() {
           )}
           {activeView === 'members' && <MembersView members={members} />}
           {activeView === 'sessions' && <SessionsView sessions={sessions} onOpenSession={openSession} />}
-          {activeView === 'record' && selectedSession && (
+          {activeView === 'record' && liveSession && (
             <RecordAttendance
-              session={selectedSession}
+              session={liveSession}
               members={members}
               onBack={() => setActiveView('sessions')}
             />

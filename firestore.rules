@@ -9,16 +9,21 @@ rules_version = '2';
 // Tested with firestore-tests/rules.test.mjs against the Firestore emulator.
 //
 // Access model
-//   Public          read hymns, audioTracks (unchanged).
+//   Public          read hymns, audioTracks (unchanged), and teachingVideos
+//                   whose `published` is true.
 //   Admins          identified by Firebase Auth UID, which the client cannot
 //                   choose or forge. Full read/write on everything below.
-//   Members         signed in via email link (verified email). Read-only:
-//                   member docs whose `email` equals their verified email,
-//                   and attendanceRecords of those member docs.
+//   Members         (legacy, unused by the app now) a verified-email account
+//                   may read its own member doc and its attendanceRecords.
 //   Everyone else   nothing.
 //
-// VITE_ADMIN_EMAILS in Netlify only hides admin screens in the UI;
-// it is NOT a security boundary. These rules are.
+// The public "My Attendance" lookup does NOT read Firestore from the browser.
+// It goes through the Netlify function member-attendance, which uses the
+// Admin SDK (rules do not apply to it) and returns only name, voice part,
+// membership ID and attendance dates/status. members stays private here.
+//
+// The admin UID list in src/config/access.js only hides admin screens in the
+// UI; it is NOT a security boundary. These rules are.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -78,6 +83,20 @@ service cloud.firestore {
     match /attendanceRecords/{recordId} {
       allow read: if isAdmin() || ownsMember(resource.data.memberId);
       allow write: if isAdmin();
+    }
+
+    // ── Teaching videos ──────────────────────────────────────────────
+    // Public queries must filter: where('published', '==', true).
+    // Drafts are visible to admins only. Video files live in Cloudinary;
+    // these docs hold only the URL and details.
+    match /teachingVideos/{videoId} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ── Departmental work plans (Mipango Kazi), admin only ───────────
+    match /workPlans/{planId} {
+      allow read, write: if isAdmin();
     }
 
     // ── Everything else is closed ────────────────────────────────────

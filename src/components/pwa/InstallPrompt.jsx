@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiDownload, FiX, FiShare, FiPlusSquare } from 'react-icons/fi';
 import {
   subscribeInstall, getDeferredPrompt, hasInteracted, runInstallPrompt,
-  isStandalone, isIOSSafari, promptAllowed, markDismissed,
+  isStandalone, isIOSSafari, isMarkedInstalled, dismissForThisVisit, isDismissedThisVisit,
 } from '../../pwa/pwa';
 import '../../styles/Pwa.css';
 
@@ -11,46 +11,48 @@ const DELAY_MS = 15000;   // never on first paint: wait, and for some interactio
 
 /* Custom install card.
    Chromium: uses the saved beforeinstallprompt event, only after a click.
+     That event only fires while the app is not installed.
    iOS Safari: no install API exists, so it explains Share > Add to Home Screen.
-   Other browsers: shows nothing. */
+   Other browsers: shows nothing.
+   "Not now" hides it until the page is reloaded or visited again. */
 export default function InstallPrompt() {
   const deferred = useSyncExternalStore(subscribeInstall, getDeferredPrompt, () => null);
   const interacted = useSyncExternalStore(subscribeInstall, hasInteracted, () => false);
-  const [eligible] = useState(() => !isStandalone() && promptAllowed());
-  const [ios] = useState(() => isIOSSafari());
+  const dismissed = useSyncExternalStore(subscribeInstall, isDismissedThisVisit, () => false);
+  const [standalone] = useState(() => isStandalone());
+  const [ios] = useState(() => isIOSSafari() && !isMarkedInstalled());
   const [timeUp, setTimeUp] = useState(false);
-  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!eligible) return undefined;
+    if (standalone) return undefined;
     const t = setTimeout(() => setTimeUp(true), DELAY_MS);
     return () => clearTimeout(t);
-  }, [eligible]);
+  }, [standalone]);
 
   const mode = deferred ? 'native' : ios ? 'ios' : null;
-  const show = eligible && !closed && timeUp && interacted && mode !== null;
+  const show = !standalone && !dismissed && timeUp && interacted && mode !== null;
 
-  const dismiss = () => { markDismissed(); setClosed(true); };
+  const dismiss = () => dismissForThisVisit();
 
   const install = async () => {
     setBusy(true);
     try {
-      const outcome = await runInstallPrompt();
-      if (outcome === 'dismissed') markDismissed();
-      setClosed(true);
+      // 'accepted' is remembered as installed in pwa.js; 'dismissed' (the
+      // browser dialog was cancelled) only hides the card for this visit
+      await runInstallPrompt();
     } catch (err) {
       console.error('[pwa] install prompt failed:', err?.name || 'error');
-      setClosed(true);
     } finally {
       setBusy(false);
+      dismissForThisVisit();
     }
   };
 
   // Escape closes the card like "Not now"
   useEffect(() => {
     if (!show) return undefined;
-    const onKey = e => { if (e.key === 'Escape') { markDismissed(); setClosed(true); } };
+    const onKey = e => { if (e.key === 'Escape') dismissForThisVisit(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [show]);

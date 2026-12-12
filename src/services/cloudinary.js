@@ -59,12 +59,15 @@ async function uploadToCloudinary(file, onProgress) {
       },
     });
 
-    const { secure_url, public_id, original_filename, resource_type, format } = response.data;
+    const { secure_url, public_id, original_filename, resource_type, format, duration, bytes, width, height } = response.data;
 
     console.log('[Cloudinary] Upload response:', { secure_url, public_id, original_filename, resource_type, format });
 
     if (!secure_url) throw new Error('Upload succeeded but no secure_url was returned.');
-    return { secure_url, public_id, original_filename: original_filename || file.name, format: format || '' };
+    return {
+      secure_url, public_id, original_filename: original_filename || file.name, format: format || '',
+      resource_type: resource_type || '', duration: duration || 0, bytes: bytes || file.size, width: width || 0, height: height || 0,
+    };
 
   } catch (err) {
     const cldMsg = err.response?.data?.error?.message;
@@ -82,4 +85,42 @@ export async function uploadAudio(file, onProgress) {
 // Returns { secure_url, public_id, original_filename } so callers can store all three
 export async function uploadPDF(file, onProgress) {
   return uploadToCloudinary(file, onProgress);
+}
+
+/* Teaching videos. Stored in Cloudinary like audio and sheet music;
+   Firestore keeps only the link and details. 100 MB is Cloudinary's limit
+   for a single (non-chunked) upload. */
+const ALLOWED_VIDEO_EXT  = ['mp4', 'webm', 'mov', 'm4v'];
+const MAX_VIDEO_BYTES    = 100 * 1024 * 1024;  // 100 MB
+
+export function validateVideoFile(file) {
+  if (!file) return 'Please select a video file.';
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!ALLOWED_VIDEO_EXT.includes(ext)) return 'Only MP4, WebM, MOV and M4V videos are allowed.';
+  if (file.size > MAX_VIDEO_BYTES) return `Video must be under ${MAX_VIDEO_BYTES / 1024 / 1024} MB. Shorter lessons load faster for members.`;
+  return null;
+}
+
+export async function uploadVideo(file, onProgress) {
+  const result = await uploadToCloudinary(file, onProgress);
+  if (result.resource_type && result.resource_type !== 'video') {
+    throw new Error('Cloudinary: the file was not recognised as a video.');
+  }
+  return result;
+}
+
+/* Playback helpers for Cloudinary video URLs. Cloudinary converts on the
+   fly when the extension changes: .mp4 plays everywhere (a .mov from an
+   iPhone does not play in every browser) and .jpg is a still frame used
+   as the poster. Other URLs are returned unchanged. */
+const CLOUDINARY_VIDEO = /^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//;
+
+export function videoPlaybackUrl(url) {
+  if (!url || !CLOUDINARY_VIDEO.test(url)) return url;
+  return url.replace(/\.(mov|m4v|webm)$/i, '.mp4');
+}
+
+export function videoPosterUrl(url) {
+  if (!url || !CLOUDINARY_VIDEO.test(url)) return undefined;
+  return url.replace(/\.[a-z0-9]+$/i, '.jpg');
 }

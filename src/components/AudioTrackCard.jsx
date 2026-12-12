@@ -14,7 +14,10 @@ function formatTime(seconds) {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPlay, onPlayingChange }) {
+/* One voice-part track with its own player. `activeId` is the track that
+   most recently started playing on the page: when another track starts,
+   this one pauses, so only one voice plays at a time. */
+export default function AudioTrackCard({ track, index = 0, activeId = null, onPlay, onPlayingChange }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -71,19 +74,14 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
     onPlayingChangeRef.current?.(playing);
   }, [playing]);
 
-  // Stop this card when choir player starts
-  const isFirstSignal = useRef(true);
+  // Another track started: pause this one (its position is kept)
   useEffect(() => {
-    if (isFirstSignal.current) { isFirstSignal.current = false; return; }
     const audio = audioRef.current;
-    if (audio && playing) {
+    if (audio && activeId && activeId !== track.id && !audio.paused) {
       audio.pause();
-      audio.currentTime = 0;
       setPlaying(false);
-      setCurrentTime(0);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stopSignal]);
+  }, [activeId, track.id]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -91,7 +89,7 @@ export default function AudioTrackCard({ track, index = 0, stopSignal = 0, onPla
     if (playing) {
       audio.pause();
     } else {
-      onPlay?.(); // tell choir player to stop
+      onPlay?.(track.id);
       audio.play().catch(() => setPlaying(false));
     }
     setPlaying(v => !v);

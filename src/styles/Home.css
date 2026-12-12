@@ -908,3 +908,90 @@
     animation: none;
   }
 }
+
+/* ── Compact hero (homepage simplified: logo, name, tagline, actions) ─ */
+.hero-compact-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 48px);
+  align-items: center;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 44px) var(--gutter) clamp(48px, 6vw, 72px);
+}
+
+.hero-compact-logo {
+  width: clamp(116px, 16vw, 188px);
+  padding: 8px;
+}
+
+.hero-compact .hero-eyebrow {
+  margin-bottom: var(--space-3);
+}
+
+.hero-compact .hero-title {
+  max-width: 22ch;
+  margin-bottom: var(--space-5);
+  font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+}
+
+.hero-compact .hero-staff {
+  bottom: 24px;
+  opacity: 0.6;
+}
+
+.hero-compact .hero-curve {
+  fill: var(--color-bg);
+}
+
+.hymns-section.hymns-first {
+  padding-top: var(--space-8);
+}
+
+.home-lessons-section {
+  padding: var(--space-section) 0;
+  background: var(--color-bg-alt);
+}
+
+@media (max-width: 640px) {
+  .hero-compact-inner {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+    padding-top: var(--space-5);
+  }
+
+  .hero-compact-logo {
+    width: 76px;
+    padding: 4px;
+  }
+
+  .hero-compact .hero-eyebrow {
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+
+  .hero-compact .hero-title {
+    font-size: 1.45rem;
+    margin-bottom: var(--space-4);
+  }
+
+  /* Actions span the full width under the logo and title */
+  .hero-compact .hero-actions {
+    grid-column: 1 / -1;
+    margin-left: calc(-76px - var(--space-4));
+    gap: var(--space-2);
+  }
+
+  .hero-compact .hero-btn {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .hero-compact .hero-btn:first-child {
+    flex-basis: 100%;
+  }
+}

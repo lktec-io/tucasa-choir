@@ -28,6 +28,7 @@ export default function Footer() {
             <div className="footer-links">
               <Link to="/">Home</Link>
               <Link to="/#hymns">Hymn Library</Link>
+              <Link to="/lessons">Lessons</Link>
               <Link to="/attendance">My Attendance</Link>
               <Link to="/#support">Support</Link>
               <Link to="/admin" className="footer-admin"><FiShield aria-hidden="true" /> Admin Login</Link>

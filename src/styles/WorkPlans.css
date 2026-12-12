@@ -1,0 +1,157 @@
+/* Work plans (Mipango Kazi) admin module */
+
+.wp-tabs {
+  margin-bottom: var(--space-3);
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.wp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wp-tabs .chip {
+  flex-shrink: 0;
+}
+
+.wp-filter-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.wp-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.wp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-info);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.wp-card.status-ongoing   { border-left-color: var(--color-warning); }
+.wp-card.status-completed { border-left-color: var(--color-success); }
+.wp-card.status-deferred  { border-left-color: var(--color-danger); }
+
+.wp-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.wp-sw {
+  font-weight: var(--weight-medium);
+  opacity: 0.85;
+}
+
+.wp-year {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-gold);
+}
+
+.wp-title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.wp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.wp-facts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wp-facts svg {
+  flex-shrink: 0;
+  color: var(--color-text-subtle);
+}
+
+.wp-desc {
+  font-size: var(--text-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.wp-desc.clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wp-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.wp-more dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--weight-bold);
+}
+
+.wp-more dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
+
+.wp-stamps dd {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.wp-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.wp-card-buttons {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.wp-rot {
+  transform: rotate(180deg);
+}

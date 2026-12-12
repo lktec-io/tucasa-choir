@@ -62,7 +62,8 @@ const anon = () => env.unauthenticatedContext().firestore();
 const memberA = () => env.authenticatedContext('uid-a', { email: 'a@example.com', email_verified: true }).firestore();
 const admin = () => env.authenticatedContext(ADMIN_UID, { email: 'admin@example.com' }).firestore();
 
-// The exact queries the member portal (MemberAttendance.jsx) runs
+// Queries a verified-email member could run (legacy portal; the current
+// MemberAttendance.jsx uses the Netlify function instead)
 const ownMemberQuery = (db, email) => query(collection(db, 'members'), where('email', '==', email));
 const recordsQuery = (db, memberId) =>
   query(collection(db, 'attendanceRecords'), where('memberId', '==', memberId));
@@ -206,6 +207,81 @@ describe('Edge cases', () => {
     const other = env.authenticatedContext('some-other-uid', { email: 'admin@example.com', email_verified: true }).firestore();
     await assertFails(getDocs(collection(other, 'attendanceSessions')));
     await assertFails(addDoc(collection(other, 'hymns'), { title: 'x' }));
+  });
+});
+
+describe('Teaching videos (teachingVideos)', () => {
+  before(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'teachingVideos/vPub'), {
+        title: 'Reading the treble clef', description: 'Lesson', published: true,
+        videoUrl: 'https://res.cloudinary.com/x/video/upload/v1/a.mp4', createdAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'teachingVideos/vDraft'), {
+        title: 'Draft lesson', description: 'Not ready', published: false,
+        videoUrl: 'https://res.cloudinary.com/x/video/upload/v1/b.mp4', createdAt: serverTimestamp(),
+      });
+    });
+  });
+
+  // The exact query usePublishedVideos.js runs
+  const publishedQuery = db => query(collection(db, 'teachingVideos'), where('published', '==', true));
+
+  test('visitor reads published videos with the public query', () => assertSucceeds(getDocs(publishedQuery(anon()))));
+  test('visitor reads a published video by id', () => assertSucceeds(getDoc(doc(anon(), 'teachingVideos/vPub'))));
+  test('visitor cannot read a draft by id', () => assertFails(getDoc(doc(anon(), 'teachingVideos/vDraft'))));
+  test('visitor cannot list all videos (would include drafts)', () => assertFails(getDocs(collection(anon(), 'teachingVideos'))));
+  test('visitor cannot query drafts', () =>
+    assertFails(getDocs(query(collection(anon(), 'teachingVideos'), where('published', '==', false)))));
+  test('visitor cannot create a video', () =>
+    assertFails(addDoc(collection(anon(), 'teachingVideos'), { title: 'x', published: true })));
+  test('visitor cannot publish a draft', () => assertFails(updateDoc(doc(anon(), 'teachingVideos/vDraft'), { published: true })));
+  test('visitor cannot delete a video', () => assertFails(deleteDoc(doc(anon(), 'teachingVideos/vPub'))));
+  test('signed-in non-admin cannot write videos', () =>
+    assertFails(updateDoc(doc(memberA(), 'teachingVideos/vPub'), { title: 'x' })));
+  test('signed-in non-admin cannot read drafts', () => assertFails(getDoc(doc(memberA(), 'teachingVideos/vDraft'))));
+
+  test('admin lists all videos ordered by createdAt (VideosView)', () =>
+    assertSucceeds(getDocs(query(collection(admin(), 'teachingVideos'), orderBy('createdAt', 'desc')))));
+  test('admin reads a draft', () => assertSucceeds(getDoc(doc(admin(), 'teachingVideos/vDraft'))));
+  test('admin creates, edits, publishes, unpublishes and deletes a video', async () => {
+    const ref = await assertSucceeds(addDoc(collection(admin(), 'teachingVideos'), {
+      title: 'New', description: 'd', category: 'Rhythm', published: false,
+      videoUrl: 'https://res.cloudinary.com/x/video/upload/v1/c.mp4', createdAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(ref, { title: 'Renamed', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { published: true, publishedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { published: false }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+});
+
+describe('Work plans (workPlans)', () => {
+  before(async () => {
+    await env.withSecurityRulesDisabled(ctx =>
+      setDoc(doc(ctx.firestore(), 'workPlans/p2026'), {
+        department: 'kiroho', year: 2026, leadership: '2026', title: 'Plan', status: 'planned', createdAt: serverTimestamp(),
+      }));
+  });
+
+  test('visitor cannot list plans', () => assertFails(getDocs(collection(anon(), 'workPlans'))));
+  test('visitor cannot read a plan', () => assertFails(getDoc(doc(anon(), 'workPlans/p2026'))));
+  test('visitor cannot create a plan', () => assertFails(addDoc(collection(anon(), 'workPlans'), { title: 'x' })));
+  test('signed-in non-admin cannot read plans', () => assertFails(getDocs(collection(memberA(), 'workPlans'))));
+  test('signed-in non-admin cannot edit a plan', () => assertFails(updateDoc(doc(memberA(), 'workPlans/p2026'), { status: 'completed' })));
+  test('signed-in non-admin cannot delete a plan', () => assertFails(deleteDoc(doc(memberA(), 'workPlans/p2026'))));
+
+  test('admin lists plans ordered by createdAt (WorkPlansView)', () =>
+    assertSucceeds(getDocs(query(collection(admin(), 'workPlans'), orderBy('createdAt', 'desc')))));
+  test('admin creates, edits and deletes a plan; other years untouched', async () => {
+    const ref = await assertSucceeds(addDoc(collection(admin(), 'workPlans'), {
+      department: 'walimu', year: 2027, title: 'Next year', status: 'planned', createdAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(ref, { status: 'ongoing', updatedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(ref));
+    const kept = await assertSucceeds(getDoc(doc(admin(), 'workPlans/p2026')));
+    if (!kept.exists() || kept.data().year !== 2026) throw new Error('the 2026 plan was affected');
   });
 });
 

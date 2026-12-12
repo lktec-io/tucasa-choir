@@ -11,6 +11,7 @@ import HymnDetails from './pages/HymnDetails';
 import Admin from './pages/Admin';
 import AttendanceAdmin from './pages/AttendanceAdmin';
 import MemberAttendance from './pages/MemberAttendance';
+import Lessons from './pages/Lessons';
 import InstallPrompt from './components/pwa/InstallPrompt';
 import OfflineNotice from './components/pwa/OfflineNotice';
 import UpdateNotice from './components/pwa/UpdateNotice';
@@ -69,9 +70,10 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<Home />} />
                   <Route path="/hymn/:id" element={<HymnDetails />} />
-                  {/* Email-verified member portal. Shows a "coming soon" state
-                      until VITE_SECURE_ATTENDANCE is set; see src/config/access.js */}
+                  {/* Name lookup through the member-attendance Netlify Function;
+                      no member data is read from the browser directly */}
                   <Route path="/attendance" element={<MemberAttendance />} />
+                  <Route path="/lessons" element={<Lessons />} />
                 </Routes>
               </main>
               <Footer />

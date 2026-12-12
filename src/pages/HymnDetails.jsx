@@ -6,7 +6,6 @@ import { FiArrowLeft, FiCalendar, FiHeadphones, FiDownload, FiEye, FiImage, FiX,
 import { BsFilePdf } from 'react-icons/bs';
 import { db } from '../firebase/config';
 import AudioTrackCard from '../components/AudioTrackCard';
-import ChoirPlayer from '../components/ChoirPlayer';
 import { Loader } from '../components/Loader';
 import EmptyState from '../components/EmptyState';
 import MusicStaff from '../components/music/MusicStaff';
@@ -51,9 +50,8 @@ export default function HymnDetails() {
   const [showPreview, setShowPreview] = useState(false);
   // 'idle' | 'loading' | 'saved' | 'opened'
   const [download, setDownload] = useState('idle');
-  // Cross-component sync: incrementing stops the target group
-  const [cardStopSignal,  setCardStopSignal]  = useState(0);
-  const [choirStopSignal, setChoirStopSignal] = useState(0);
+  // The track that started playing last; the others pause
+  const [activeTrack, setActiveTrack] = useState(null);
   // What is currently sounding, for the header: { id, label } or null
   const [nowPlaying, setNowPlaying] = useState(null);
 
@@ -229,24 +227,15 @@ export default function HymnDetails() {
               />
             ) : (
               <>
-                {/* Choir Mix player — shown whenever there is at least one track */}
-                <ChoirPlayer
-                  key={tracks.map(t => t.id).join(',')}
-                  tracks={tracks}
-                  stopSignal={choirStopSignal}
-                  stopOthers={() => setCardStopSignal(s => s + 1)}
-                  onPlayingChange={reportPlaying('choir', 'Choir Mix')}
-                />
-
-                <h2 className="section-label with-rule hd-tracks-label">Individual Voice Parts</h2>
+                <h2 className="section-label with-rule hd-tracks-label">Voice Parts</h2>
                 <div className="tracks-grid">
                   {tracks.map((track, i) => (
                     <AudioTrackCard
                       key={track.id}
                       track={track}
                       index={i}
-                      stopSignal={cardStopSignal}
-                      onPlay={() => setChoirStopSignal(s => s + 1)}
+                      activeId={activeTrack}
+                      onPlay={setActiveTrack}
                       onPlayingChange={reportPlaying(track.id, track.title)}
                     />
                   ))}

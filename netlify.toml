@@ -5,6 +5,13 @@
 [build.environment]
   NODE_VERSION = "20"
 
+# Server-side code: the public attendance lookup (see netlify/functions).
+# It needs FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin"]
+
 [[redirects]]
   from   = "/*"
   to     = "/index.html"

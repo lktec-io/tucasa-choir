@@ -986,3 +986,88 @@ button.stat-card:hover {
   background: var(--color-success-bg);
   color: var(--color-success);
 }
+
+/* ── Form modal (FormModal.jsx): every admin create/edit form ───────── */
+.form-modal-body {
+  gap: var(--space-4);
+}
+
+.form-modal.wide {
+  max-width: 720px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  /* keeps the buttons clear of the home indicator on phones */
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  flex-shrink: 0;
+}
+
+.form-required {
+  color: var(--color-danger);
+}
+
+.form-hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-subtle);
+}
+
+.form-select.is-invalid,
+.form-textarea.is-invalid,
+.form-select.is-invalid:focus,
+.form-textarea.is-invalid:focus {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger);
+}
+
+@media (max-width: 480px) {
+  .modal-footer .btn {
+    flex: 1;
+  }
+}
+
+/* ── Admin module toolbar: search, filters and the main action ─────── */
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.admin-toolbar-search {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.admin-toolbar-filter {
+  flex: 0 1 180px;
+  min-width: 0;
+  width: auto;
+}
+
+.admin-toolbar > .btn {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .admin-toolbar-filter {
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+  .admin-toolbar > .btn {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+
+.badge-success { background: var(--color-success-bg); color: var(--color-success); }
+.badge-warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.badge-info    { background: var(--color-info-bg);    color: var(--color-info); }
+.badge-danger  { background: var(--color-danger-bg);  color: var(--color-danger); }

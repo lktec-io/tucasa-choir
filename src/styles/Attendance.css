@@ -646,3 +646,73 @@
 .att-session-select-wrap {
   box-shadow: var(--shadow-sm);
 }
+
+/* ── Edit controls (sessions, records) ─────────────────────────────── */
+.att-session-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  position: relative;
+  z-index: 1;
+}
+
+.att-record-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.table-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+
+.data-table .cell-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.record-status-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.record-status-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.record-status-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.record-status-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.record-status-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.record-status-option.selected.present { border-color: var(--color-success); background: var(--color-success-bg); color: var(--color-success); }
+.record-status-option.selected.absent  { border-color: var(--color-danger);  background: var(--color-danger-bg);  color: var(--color-danger); }
+.record-status-option.selected.late    { border-color: var(--color-warning); background: var(--color-warning-bg); color: var(--color-warning); }
+.record-status-option.selected.excused { border-color: var(--color-info);    background: var(--color-info-bg);    color: var(--color-info); }

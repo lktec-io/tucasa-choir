@@ -7,6 +7,7 @@ import '../styles/Navbar.css';
 const LINKS = [
   { to: '/', label: 'Home' },
   { to: '/#hymns', label: 'Hymns' },
+  { to: '/lessons', label: 'Lessons' },
   { to: '/attendance', label: 'My Attendance' },
   { to: '/#support', label: 'Support' },
 ];
