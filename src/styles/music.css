@@ -64,7 +64,6 @@
   80%  { transform: translate3d(-12px, -76px, 0) rotate(-8deg); opacity: 0.45; }
   100% { opacity: 0;    transform: translate3d(-2px, -106px, 0) rotate(-2deg); }
 }
-
 .music-note:nth-of-type(even) {
   animation-name: note-rise-alt;
 }
